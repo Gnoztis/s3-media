@@ -888,4 +888,19 @@ final class Storage {
 		$this->save_meta( $attachment_id, $meta );
 		Queue::enqueue( $attachment_id, $generation, 'upload' );
 	}
+
+	/** Offloads a file outside the Media Library (CSS/JS cache, WebP sidecar, font, avatar). Synchronous. */
+	public function offload_file( string $path, string $mime = '' ): array {
+		return Files::offload_file( $path, $mime );
+	}
+
+	/** Public URL of an already uploaded file, or empty while it is local. */
+	public function file_url( string $path ): string {
+		return Files::url( $path );
+	}
+
+	/** Deletes the S3 object of a file and its mapping entry. */
+	public function delete_file( string $path ): bool {
+		return Files::delete_file( $path );
+	}
 }

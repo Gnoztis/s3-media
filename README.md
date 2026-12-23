@@ -1,6 +1,6 @@
 # S3 Media
 
-Версия: 0.14.0. Плагин WordPress: новые медиафайлы (оригинал и все размеры, которые создаёт
+Версия: 0.15.0. Плагин WordPress: новые медиафайлы (оригинал и все размеры, которые создаёт
 WordPress) сохраняются локально и загружаются в S3-совместимое хранилище (например, REG.RU). Публичные URL, `srcset`,
 REST `/wp/v2/media` переключаются на S3 только после полной проверки generation.
 После подтверждённой загрузки (все объекты generation прошли PUT + HEAD-verify) локальные оригинал и размеры удаляются; `define( 'S3M_DELETE_LOCAL', false )` или фильтр `s3m_delete_local` оставляют их.
@@ -208,3 +208,14 @@ wp s3-media delete <id>
   (или фильтр `s3m_delete_local`) оставляет их как резерв.
 - Yoast: отдельное og-изображение плагин не подменяет. URL, совпадающий с обычным
   featured, проходит штатные фильтры WordPress.
+
+
+## Файлы вне медиатеки (0.15.0)
+
+s3m_storage() умеет загружать произвольные файлы из wp-content/uploads (минифицированные CSS/JS, WebP-сайдкары, шрифты, аватары):
+
+    $r = s3m_storage()->offload_file( $path, "text/css" ); // status uploaded|failed|local_only, url, key, error
+    $url = s3m_storage()->file_url( $path ); // пусто, если локально
+    s3m_storage()->delete_file( $path );
+
+Ключ = S3M_PREFIX + относительный путь в uploads; mapping - опция s3m_files. Загрузка синхронная (PUT + HEAD-verify), после успеха локальный файл удаляется; при ошибке остаётся локально со статусом failed. Файлы вне uploads отклоняются.
