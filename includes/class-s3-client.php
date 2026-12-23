@@ -38,6 +38,10 @@ final class S3_Client {
 	 * @return array{ok:bool,code:int,error:string,headers:array<string,string>}
 	 */
 	private function request( string $method, string $key, string $body = '', array $headers = array() ): array {
+		if ( Config::use_local() ) {
+			return $this->local_request( $method, $key, $body, $headers );
+		}
+
 		$url = Config::public_url( $key );
 
 		$signed = Signer::sign( $method, $url, $headers, $body, $this->access_key, $this->secret_key, $this->region );
@@ -167,5 +171,39 @@ final class S3_Client {
 		}
 
 		return array( 'ok' => false, 'code' => $code, 's3_code' => '', 'message' => sprintf( 'Ответ HTTP %d %s - это не ошибка S3. Проверьте S3M_ENDPOINT.', $code, $result['error'] ) );
+	}
+
+	/**
+	 * S3M_USE_LOCAL mock: same four operations on uploads/s3/<key>.
+	 *
+	 * @return array{ok:bool,code:int,error:string,headers:array<string,string>,body:string}
+	 */
+	private function local_request( string $method, string $key, string $body, array $headers ): array {
+		$path = Config::local_dir() . '/' . ltrim( $key, '/' );
+
+		if ( 'PUT' === $method ) {
+			wp_mkdir_p( dirname( $path ) );
+			$ok = false !== file_put_contents( $path, $body ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- local mock storage.
+			return array( 'ok' => $ok, 'code' => $ok ? 200 : 500, 'error' => $ok ? '' : 'mock write failed', 'headers' => array(), 'body' => '' );
+		}
+
+		if ( 'HEAD' === $method || 'GET' === $method ) {
+			if ( ! is_file( $path ) ) {
+				return array( 'ok' => false, 'code' => 404, 'error' => '', 'headers' => array(), 'body' => '<Code>NoSuchKey</Code>' );
+			}
+
+			$type = wp_check_filetype( $path ); $mime = (string) ( $type['type'] ?? 'application/octet-stream' );
+
+			return array( 'ok' => true, 'code' => 200, 'error' => '', 'headers' => array( 'content-type' => $mime, 'content-length' => (string) filesize( $path ), 'etag' => '' ), 'body' => 'GET' === $method ? (string) file_get_contents( $path ) : '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local mock storage.
+		}
+
+		if ( 'DELETE' === $method ) {
+			if ( is_file( $path ) ) {
+				unlink( $path );
+			}
+			return array( 'ok' => true, 'code' => 204, 'error' => '', 'headers' => array(), 'body' => '' );
+		}
+
+		return array( 'ok' => false, 'code' => 400, 'error' => 'unsupported method', 'headers' => array(), 'body' => '' );
 	}
 }

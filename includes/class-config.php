@@ -64,6 +64,26 @@ final class Config {
 		return '' === $value ? '' : rtrim( $value, '/' ) . '/';
 	}
 
+	/** Optional public base URL (CDN, nginx origin): keys stay the same, only the URL changes. */
+	public static function public_base(): string {
+		$value = defined( 'S3M_PUBLIC_URL' ) ? (string) S3M_PUBLIC_URL : '';
+
+		return untrailingslashit( trim( (string) apply_filters( 's3m_public_url', $value ) ) );
+	}
+
+	/**
+	 * Development mock: objects go to uploads/s3/ instead of the real S3, no network.
+	 */
+	public static function use_local(): bool {
+		return defined( 'S3M_USE_LOCAL' ) && S3M_USE_LOCAL;
+	}
+
+	public static function local_dir(): string {
+		$uploads = wp_get_upload_dir();
+
+		return trailingslashit( (string) ( $uploads['basedir'] ?? '' ) ) . 's3';
+	}
+
 	public static function access_key(): string {
 		if ( defined( 'S3M_ACCESS_KEY' ) ) {
 			return trim( (string) S3M_ACCESS_KEY );
@@ -81,6 +101,10 @@ final class Config {
 	}
 
 	public static function is_configured(): bool {
+		if ( self::use_local() ) {
+			return true;
+		}
+
 		return '' !== self::endpoint() && '' !== self::region() && '' !== self::bucket() && '' !== self::access_key() && '' !== self::secret_key();
 	}
 
@@ -95,6 +119,18 @@ final class Config {
 	 */
 	public static function public_url( string $key ): string {
 		$encoded = implode( '/', array_map( 'rawurlencode', explode( '/', ltrim( $key, '/' ) ) ) );
+
+		if ( self::use_local() ) {
+			$uploads = wp_get_upload_dir();
+
+			return trailingslashit( (string) ( $uploads['baseurl'] ?? '' ) ) . 's3/' . $encoded;
+		}
+
+		$base = self::public_base();
+
+		if ( '' !== $base ) {
+			return $base . '/' . $encoded;
+		}
 
 		return self::bucket_url() . '/' . $encoded;
 	}
