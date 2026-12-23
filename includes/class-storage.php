@@ -551,6 +551,12 @@ final class Storage {
 
 		$this->save_meta( $attachment_id, $meta );
 
+		// Every object of this generation is uploaded and verified: the local copy
+		// is no longer needed and is removed (S3M_DELETE_LOCAL=false keeps it).
+		if ( Config::delete_local() ) {
+			$this->delete_local_files( $attachment_id, $generation );
+		}
+
 		do_action( 's3m_offload_completed', $attachment_id, $this->snapshot( $attachment_id ) );
 
 		return array( 'ok' => true, 'retry' => false, 'error' => '' );
@@ -665,6 +671,27 @@ final class Storage {
 			'updated_at'      => (int) ( $meta['updated_at'] ?? 0 ),
 			'api_version'     => Config::API_VERSION,
 		);
+	}
+
+	/**
+	 * Removes the local original and sizes of a verified generation.
+	 * Attachment metadata and _wp_attached_file stay: URLs come from S3.
+	 */
+	private function delete_local_files( int $attachment_id, string $generation ): void {
+		$meta = $this->meta( $attachment_id );
+		$record = $meta['generations'][ $generation ] ?? null;
+
+		if ( ! is_array( $record ) ) {
+			return;
+		}
+
+		foreach ( (array) ( $record['objects'] ?? array() ) as $object ) {
+			$file = (string) ( $object['file'] ?? '' );
+
+			if ( '' !== $file && is_file( $file ) ) {
+				@unlink( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- the verified S3 object is the only copy now.
+			}
+		}
 	}
 
 	/**

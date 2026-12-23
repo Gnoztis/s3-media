@@ -110,6 +110,18 @@ final class Config {
 	}
 
 	/**
+	 * Whether verified local files are removed after the upload.
+	 *
+	 * Default true: the site keeps no local copy of new or migrated media.
+	 * Set S3M_DELETE_LOCAL to false (or filter s3m_delete_local) to keep them.
+	 */
+	public static function delete_local(): bool {
+		$value = defined( 'S3M_DELETE_LOCAL' ) ? (bool) S3M_DELETE_LOCAL : true;
+
+		return (bool) apply_filters( 's3m_delete_local', $value );
+	}
+
+	/**
 	 * How long wait_for_offload() waits when the caller passed 30 (the default
 	 * used by consumers). Kept as a filter so a site can change it.
 	 */

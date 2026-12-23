@@ -116,7 +116,7 @@ final class Admin {
 						<div class="s3m-stat"><b><?php echo (int) $counts['running']; ?></b><span><?php echo esc_html__( 'выполняется', 's3-media' ); ?></span></div>
 						<div class="s3m-stat"><b><?php echo (int) $counts['failed']; ?></b><span><?php echo esc_html__( 'с ошибкой', 's3-media' ); ?></span></div>
 					</div>
-					<p class="description"><?php echo esc_html__( 'Очередь обрабатывает WP-Cron раз в минуту: до 20 секунд за тик, до 4 попыток с backoff. Статус вложения - wp s3-media status <id>.', 's3-media' ); ?></p>
+					<p class="description"><?php echo esc_html__( 'Очередь обрабатывает WP-Cron раз в минуту: до 20 секунд за тик, до 4 попыток с backoff. Статус вложения - wp s3-media status <id>. После подтверждённой загрузки локальные файлы удаляются; S3M_DELETE_LOCAL=false оставляет их.', 's3-media' ); ?></p>
 				</div>
 			<?php else : ?>
 				<div class="s3m-card">
