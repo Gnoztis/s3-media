@@ -6,61 +6,46 @@ namespace S3Media;
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
- * Settings of S3 Media. The plugin is universal: endpoint, region, bucket and
- * prefix are set on the settings page; nothing is tied to one provider or site.
+ * Configuration of S3 Media comes from wp-config.php only.
  *
- * Secrets never live in the database: only the two constants in wp-config.php
- * (or the two filters) hold them. Everything here can be printed in the admin.
+ * No option, no option page write: the plugin does not depend on the database
+ * for its settings. Every value is a constant, with a filter as the alternate
+ * source for a mu-plugin. See README.md for the full setup example.
  */
 final class Config {
 
-	public const OPTION     = 's3m_settings';
 	public const API_VERSION = '1.0';
-	public const SCHEMA     = 1;
-	public const META_KEY   = '_s3m';
+	public const SCHEMA      = 1;
+	public const META_KEY    = '_s3m';
 	public const CRON_HOOK     = 's3m_worker';
 	public const CRON_SCHEDULE = 's3m_minute';
 
-	/**
-	 * @return array{enabled:bool,endpoint:string,region:string,bucket:string,prefix:string}
-	 */
-	public static function defaults(): array {
-		return array(
-			'enabled'  => false,
-			'endpoint' => '',
-			'region'   => '',
-			'bucket'   => '',
-			'prefix'   => '',
-		);
-	}
-
-	/**
-	 * @return array{enabled:bool,endpoint:string,region:string,bucket:string,prefix:string}
-	 */
-	public static function settings(): array {
-		$stored = get_option( self::OPTION, array() );
-		$stored = is_array( $stored ) ? $stored : array();
-
-		return array_merge( self::defaults(), $stored );
-	}
+	/** The option written by 0.2.0-0.4.0; removed by cleanup(). */
+	private const LEGACY_OPTION = 's3m_settings';
 
 	public static function enabled(): bool {
-		return ! empty( self::settings()['enabled'] );
+		$value = defined( 'S3M_ENABLED' ) ? (bool) S3M_ENABLED : false;
+
+		return (bool) apply_filters( 's3m_enabled', $value );
 	}
 
 	public static function endpoint(): string {
-		$value = (string) self::settings()['endpoint'];
+		$value = defined( 'S3M_ENDPOINT' ) ? (string) S3M_ENDPOINT : '';
 		$value = (string) apply_filters( 's3m_endpoint', $value );
 
 		return untrailingslashit( trim( $value ) );
 	}
 
 	public static function region(): string {
-		return trim( (string) apply_filters( 's3m_region', (string) self::settings()['region'] ) );
+		$value = defined( 'S3M_REGION' ) ? (string) S3M_REGION : '';
+
+		return trim( (string) apply_filters( 's3m_region', $value ) );
 	}
 
 	public static function bucket(): string {
-		return trim( (string) apply_filters( 's3m_bucket', (string) self::settings()['bucket'] ) );
+		$value = defined( 'S3M_BUCKET' ) ? (string) S3M_BUCKET : '';
+
+		return trim( (string) apply_filters( 's3m_bucket', $value ) );
 	}
 
 	/**
@@ -68,7 +53,7 @@ final class Config {
 	 * Empty means the bucket root. Leading slash dropped, ".." refused.
 	 */
 	public static function prefix(): string {
-		$value = (string) self::settings()['prefix'];
+		$value = defined( 'S3M_PREFIX' ) ? (string) S3M_PREFIX : '';
 		$value = (string) apply_filters( 's3m_prefix', $value );
 		$value = ltrim( trim( $value ), '/' );
 
@@ -115,54 +100,13 @@ final class Config {
 	}
 
 	/**
-	 * Removes keys that 0.3.0 could have saved in the option: secrets belong to wp-config.php.
+	 * Removes the option older versions saved settings into: settings live in
+	 * wp-config.php now and must not remain in the database.
 	 */
-	public static function scrub_stored_secrets(): void {
-		$stored = get_option( self::OPTION, array() );
-
-		if ( is_array( $stored ) && ( array_key_exists( 'access_key', $stored ) || array_key_exists( 'secret_key', $stored ) ) ) {
-			unset( $stored['access_key'], $stored['secret_key'] );
-			update_option( self::OPTION, $stored, false );
+	public static function cleanup(): void {
+		if ( false !== get_option( self::LEGACY_OPTION, false ) ) {
+			delete_option( self::LEGACY_OPTION );
 		}
-	}
-
-	public static function register_settings(): void {
-		add_action( 'admin_init', array( self::class, 'scrub_stored_secrets' ) );
-		add_action( 'admin_init', static function (): void {
-			register_setting(
-				's3m_settings_group',
-				self::OPTION,
-				array(
-					'type'              => 'array',
-					'sanitize_callback' => array( self::class, 'sanitize' ),
-					'default'           => self::defaults(),
-				)
-			);
-		} );
-	}
-
-	/**
-	 * @param mixed $input Raw value from options.php.
-	 * @return array{enabled:bool,endpoint:string,region:string,bucket:string,prefix:string}
-	 */
-	public static function sanitize( $input ): array {
-		$input = is_array( $input ) ? $input : array();
-
-		$endpoint = esc_url_raw( trim( (string) ( $input['endpoint'] ?? '' ) ), array( 'https', 'http' ) );
-		$region   = preg_replace( '/[^a-zA-Z0-9\-_]/', '', (string) ( $input['region'] ?? '' ) );
-		$bucket   = preg_replace( '/[^a-zA-Z0-9._\-]/', '', (string) ( $input['bucket'] ?? '' ) );
-		$prefix   = preg_replace( '#[^a-zA-Z0-9._\-/]#', '', (string) ( $input['prefix'] ?? '' ) );
-
-		$prefix = trim( (string) $prefix, '/' );
-		$prefix = str_contains( $prefix, '..' ) ? '' : $prefix;
-
-		return array(
-			'enabled'  => ! empty( $input['enabled'] ),
-			'endpoint' => untrailingslashit( (string) $endpoint ),
-			'region'   => (string) $region,
-			'bucket'   => (string) $bucket,
-			'prefix'   => '' === $prefix ? '' : $prefix . '/',
-		);
 	}
 
 	/**

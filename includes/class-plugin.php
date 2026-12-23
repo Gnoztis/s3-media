@@ -26,6 +26,7 @@ final class Plugin {
 		$plugin = self::instance();
 		$plugin->storage = new Storage();
 
+		Config::cleanup();
 		Queue::register();
 		Urls::register();
 		Admin::register();
@@ -74,10 +75,6 @@ final class Plugin {
 	public static function activate(): void {
 		Queue::activate();
 		Queue::ensure_scheduled();
-
-		if ( false === get_option( Config::OPTION, false ) ) {
-			add_option( Config::OPTION, Config::defaults() );
-		}
 	}
 
 	public static function deactivate(): void {
