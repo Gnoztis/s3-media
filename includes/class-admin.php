@@ -73,16 +73,19 @@ final class Admin {
 		check_admin_referer( 's3m_test' );
 
 		$client = S3_Client::from_config();
-		$result = $client ? $client->test_connection() : array( 'ok' => false, 'code' => 0 );
+
+		if ( ! $client ) {
+			$text = __( 'Настройки не заданы: проверьте S3M_ENABLED, S3M_ENDPOINT, S3M_REGION, S3M_BUCKET и ключи в wp-config.php.', 's3-media' );
+			$ok   = false;
+		} else {
+			$result = $client->test_connection();
+			$ok     = ! empty( $result['ok'] );
+			$text   = (string) ( $result['message'] ?? '' );
+		}
 
 		set_transient(
 			's3m_test_notice',
-			array(
-				'ok'   => ! empty( $result['ok'] ),
-				'text' => ! empty( $result['ok'] )
-					? sprintf( __( 'S3 ответил на подписанный запрос: HTTP %d.', 's3-media' ), (int) $result['code'] )
-					: ( Config::is_configured() ? sprintf( __( 'S3 не ответил: HTTP %d.', 's3-media' ), (int) $result['code'] ) : __( 'Ключи доступа не заданы.', 's3-media' ) ),
-			),
+			array( 'ok' => $ok, 'text' => $text ),
 			60
 		);
 

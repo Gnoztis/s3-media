@@ -68,7 +68,7 @@ final class S3_Client {
 			$out[ $name ] = (string) $value;
 		}
 
-		return array( 'ok' => $code >= 200 && $code < 300, 'code' => $code, 'error' => '', 'headers' => $out );
+		return array( 'ok' => $code >= 200 && $code < 300, 'code' => $code, 'error' => '', 'headers' => $out, 'body' => (string) wp_remote_retrieve_body( $response ) );
 	}
 
 	/**
@@ -122,16 +122,50 @@ final class S3_Client {
 	 *
 	 * @return array{ok:bool,code:int,error:string}
 	 */
+	/**
+	 * Read-only connection probe.
+	 *
+	 * A signed GET of a key that cannot exist: the S3 error code tells whether
+	 * the endpoint, the signature, the bucket and the key access are fine.
+	 *
+	 * @return array{ok:bool,code:int,s3_code:string,message:string}
+	 */
 	public function test_connection(): array {
-		$result = $this->head_object( Config::prefix() . '__connection-test__' );
+		$result = $this->request( 'GET', Config::prefix() . '__connection-test__' );
+		$code   = $result['code'];
+		$s3     = '';
 
-		// 403/404 both prove that the endpoint answered and the request was
-		// signed: an unsigned or wrongly signed request would be 403 too, so
-		// say exactly what was seen instead of a binary "connected".
-		return array(
-			'ok'    => 200 === $result['code'] || 404 === $result['code'],
-			'code'  => $result['code'],
-			'error' => $result['error'],
-		);
+		if ( ! empty( $result['body'] ) && preg_match( '#<Code>([^<]+)</Code>#', (string) $result['body'], $m ) ) {
+			$s3 = (string) $m[1];
+		}
+
+		if ( 200 === $code ) {
+			return array( 'ok' => true, 'code' => $code, 's3_code' => '', 'message' => 'S3 принял подписанный запрос, ключ-проба существует (HTTP 200).' );
+		}
+
+		if ( 404 === $code && 'NoSuchBucket' === $s3 ) {
+			return array( 'ok' => false, 'code' => $code, 's3_code' => $s3, 'message' => 'S3 принял запрос, но bucket не найден: проверьте S3M_BUCKET и S3M_REGION.' );
+		}
+
+		if ( 404 === $code && in_array( $s3, array( 'NoSuchKey', '' ), true ) ) {
+			return array( 'ok' => true, 'code' => $code, 's3_code' => $s3, 'message' => 'S3 принял подписанный запрос (HTTP 404, NoSuchKey): ключ-проба отсутствует - это нормально. Endpoint, регион и подпись верны; осталось проверить загрузкой.' );
+		}
+
+		if ( 403 === $code ) {
+			return array( 'ok' => false, 'code' => $code, 's3_code' => $s3, 'message' => sprintf( 'S3 ответил 403 %s: подпись проверена, но доступа к объекту нет - проверьте права ключа и политику bucket.', $s3 ) );
+		}
+
+		if ( '' !== $s3 ) {
+			if ( 'SignatureDoesNotMatch' === $s3 ) {
+				return array( 'ok' => false, 'code' => $code, 's3_code' => $s3, 'message' => 'S3 ответил SignatureDoesNotMatch: проверьте S3M_SECRET_KEY.' );
+			}
+			if ( 'AuthorizationHeaderMalformed' === $s3 ) {
+				return array( 'ok' => false, 'code' => $code, 's3_code' => $s3, 'message' => 'S3 ответил AuthorizationHeaderMalformed: вероятно неверный S3M_REGION.' );
+			}
+
+			return array( 'ok' => false, 'code' => $code, 's3_code' => $s3, 'message' => sprintf( 'S3 ответил HTTP %d %s.', $code, $s3 ) );
+		}
+
+		return array( 'ok' => false, 'code' => $code, 's3_code' => '', 'message' => sprintf( 'Ответ HTTP %d %s - это не ошибка S3. Проверьте S3M_ENDPOINT.', $code, $result['error'] ) );
 	}
 }
