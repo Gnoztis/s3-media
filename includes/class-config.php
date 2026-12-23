@@ -22,15 +22,17 @@ final class Config {
 	public const CRON_SCHEDULE = 's3m_minute';
 
 	/**
-	 * @return array{enabled:bool,endpoint:string,region:string,bucket:string,prefix:string}
+	 * @return array{enabled:bool,endpoint:string,region:string,bucket:string,prefix:string,access_key:string,secret_key:string}
 	 */
 	public static function defaults(): array {
 		return array(
-			'enabled'  => false,
-			'endpoint' => '',
-			'region'   => '',
-			'bucket'   => '',
-			'prefix'   => '',
+			'enabled'    => false,
+			'endpoint'   => '',
+			'region'     => '',
+			'bucket'     => '',
+			'prefix'     => '',
+			'access_key' => '',
+			'secret_key' => '',
 		);
 	}
 
@@ -84,7 +86,7 @@ final class Config {
 			return trim( (string) S3M_ACCESS_KEY );
 		}
 
-		return trim( (string) apply_filters( 's3m_access_key', '' ) );
+		return trim( (string) apply_filters( 's3m_access_key', (string) self::settings()['access_key'] ) );
 	}
 
 	public static function secret_key(): string {
@@ -92,7 +94,7 @@ final class Config {
 			return trim( (string) S3M_SECRET_KEY );
 		}
 
-		return trim( (string) apply_filters( 's3m_secret_key', '' ) );
+		return trim( (string) apply_filters( 's3m_secret_key', (string) self::settings()['secret_key'] ) );
 	}
 
 	public static function is_configured(): bool {
@@ -143,12 +145,27 @@ final class Config {
 		$prefix = trim( (string) $prefix, '/' );
 		$prefix = str_contains( $prefix, '..' ) ? '' : $prefix;
 
+		$old = get_option( self::OPTION, array() );
+		$old = is_array( $old ) ? $old : array();
+
+		$access = sanitize_text_field( (string) ( $input['access_key'] ?? '' ) );
+		$secret = sanitize_text_field( (string) ( $input['secret_key'] ?? '' ) );
+
+		// An empty secret field means "keep the saved one": the form never prints it.
+		if ( '' === $secret && ! empty( $input['clear_secret'] ) ) {
+			$secret = '';
+		} elseif ( '' === $secret ) {
+			$secret = (string) ( $old['secret_key'] ?? '' );
+		}
+
 		return array(
-			'enabled'  => ! empty( $input['enabled'] ),
-			'endpoint' => untrailingslashit( (string) $endpoint ),
-			'region'   => (string) $region,
-			'bucket'   => (string) $bucket,
-			'prefix'   => '' === $prefix ? '' : $prefix . '/',
+			'enabled'    => ! empty( $input['enabled'] ),
+			'endpoint'   => untrailingslashit( (string) $endpoint ),
+			'region'     => (string) $region,
+			'bucket'     => (string) $bucket,
+			'prefix'     => '' === $prefix ? '' : $prefix . '/',
+			'access_key' => $access,
+			'secret_key' => $secret,
 		);
 	}
 
