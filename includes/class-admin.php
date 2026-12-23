@@ -1,0 +1,195 @@
+<?php
+declare(strict_types=1);
+
+namespace Wp1275\S3Media;
+
+if ( ! defined( 'ABSPATH' ) ) { exit; }
+
+/**
+ * Settings page, connection test and the small REST surface.
+ */
+final class Admin {
+
+	public const PAGE = 'wp1275-s3-media';
+	public const NS   = 's3-media/v1';
+
+	public static function register(): void {
+		Config::register_settings();
+
+		add_action( 'admin_menu', array( self::class, 'menu' ) );
+		add_action( 'admin_post_wp1275_s3_media_test', array( self::class, 'handle_test' ) );
+		add_action( 'rest_api_init', array( self::class, 'routes' ) );
+	}
+
+	public static function menu(): void {
+		add_options_page(
+			__( 'S3 Media', 's3-media' ),
+			__( 'S3 Media', 's3-media' ),
+			'manage_options',
+			self::PAGE,
+			array( self::class, 'render' )
+		);
+	}
+
+	public static function render(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Недостаточно прав.', 's3-media' ), '', array( 'response' => 403 ) );
+		}
+
+		$settings = Config::settings();
+		$counts   = Queue::counts();
+		$notice   = get_transient( 'wp1275_s3_media_test_notice' );
+
+		if ( is_array( $notice ) ) {
+			delete_transient( 'wp1275_s3_media_test_notice' );
+		}
+		?>
+		<div class="wrap">
+			<h1><?php echo esc_html__( 'S3 Media', 's3-media' ); ?></h1>
+			<p><?php echo esc_html__( 'Новые медиафайлы WordPress сохраняются локально и загружаются в S3 REG.RU. Локальный файл остаётся резервной копией.', 's3-media' ); ?></p>
+
+			<?php if ( is_array( $notice ) ) : ?>
+				<div class="notice notice-<?php echo ! empty( $notice['ok'] ) ? 'success' : 'warning'; ?>"><p><?php echo esc_html( (string) ( $notice['text'] ?? '' ) ); ?></p></div>
+			<?php endif; ?>
+
+			<form method="post" action="options.php">
+				<?php settings_fields( 'wp1275_s3_media_settings' ); ?>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><?php echo esc_html__( 'Загружать новые медиафайлы в S3', 's3-media' ); ?></th>
+						<td>
+							<label>
+								<input type="checkbox" name="<?php echo esc_attr( Config::OPTION ); ?>[enabled]" value="1" <?php checked( ! empty( $settings['enabled'] ) ); ?> />
+								<?php echo esc_html__( 'Включено', 's3-media' ); ?>
+							</label>
+							<p class="description"><?php echo esc_html__( 'Выключено - плагин только хранит настройки и ничего не загружает; сайт работает на локальных файлах.', 's3-media' ); ?></p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php echo esc_html__( 'Адрес сервиса', 's3-media' ); ?></th>
+						<td><code><?php echo esc_html( Config::endpoint() ); ?></code></td>
+					</tr>
+					<tr>
+						<th scope="row"><?php echo esc_html__( 'Bucket / регион', 's3-media' ); ?></th>
+						<td><code><?php echo esc_html( Config::bucket() . ' / ' . Config::region() ); ?></code></td>
+					</tr>
+					<tr>
+						<th scope="row"><?php echo esc_html__( 'Префикс', 's3-media' ); ?></th>
+						<td><code><?php echo esc_html( Config::prefix() ); ?></code></td>
+					</tr>
+					<tr>
+						<th scope="row"><?php echo esc_html__( 'Ключи доступа', 's3-media' ); ?></th>
+						<td>
+							<?php if ( Config::is_configured() ) : ?>
+								<code><?php echo esc_html__( 'заданы (значения не показываются)', 's3-media' ); ?></code>
+							<?php else : ?>
+								<code><?php echo esc_html__( 'не заданы', 's3-media' ); ?></code>
+								<p class="description"><?php echo esc_html__( 'Пропишите в wp-config.php константы WP1275_S3_MEDIA_ACCESS_KEY и WP1275_S3_MEDIA_SECRET_KEY. Здесь они не хранятся.', 's3-media' ); ?></p>
+							<?php endif; ?>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php echo esc_html__( 'Очередь', 's3-media' ); ?></th>
+						<td><code><?php echo esc_html( sprintf( 'queued %d / running %d / failed %d', $counts['queued'], $counts['running'], $counts['failed'] ) ); ?></code></td>
+					</tr>
+				</table>
+				<?php submit_button(); ?>
+			</form>
+
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="wp1275_s3_media_test" />
+				<?php wp_nonce_field( 'wp1275_s3_media_test' ); ?>
+				<?php submit_button( __( 'Проверить соединение', 's3-media' ), 'secondary', 'submit', false ); ?>
+			</form>
+		</div>
+		<?php
+	}
+
+	public static function handle_test(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Недостаточно прав.', 's3-media' ), '', array( 'response' => 403 ) );
+		}
+
+		check_admin_referer( 'wp1275_s3_media_test' );
+
+		$client = S3_Client::from_config();
+		$result = $client ? $client->test_connection() : array( 'ok' => false, 'code' => 0 );
+
+		set_transient(
+			'wp1275_s3_media_test_notice',
+			array(
+				'ok'   => ! empty( $result['ok'] ),
+				'text' => ! empty( $result['ok'] )
+					? sprintf( __( 'S3 ответил на подписанный запрос: HTTP %d.', 's3-media' ), (int) $result['code'] )
+					: ( Config::is_configured() ? sprintf( __( 'S3 не ответил: HTTP %d.', 's3-media' ), (int) $result['code'] ) : __( 'Ключи доступа не заданы.', 's3-media' ) ),
+			),
+			60
+		);
+
+		wp_safe_redirect( admin_url( 'options-general.php?page=' . self::PAGE ) );
+		exit;
+	}
+
+	public static function routes(): void {
+		register_rest_route( self::NS, '/attachments/(?P<id>\d+)/status', array(
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( self::class, 'rest_status' ),
+				'permission_callback' => array( self::class, 'can_attachment' ),
+			),
+		) );
+
+		foreach ( array( 'offload', 'replace', 'delete' ) as $action ) {
+			register_rest_route( self::NS, '/attachments/(?P<id>\d+)/' . $action, array(
+				array(
+					'methods'             => 'POST',
+					'callback'            => array( self::class, 'rest_' . $action ),
+					'permission_callback' => array( self::class, 'can_attachment' ),
+				),
+			) );
+		}
+	}
+
+	/**
+	 * @param \WP_REST_Request $request Request.
+	 */
+	public static function can_attachment( $request ): bool {
+		$id = (int) $request['id'];
+
+		return current_user_can( 'upload_files' ) && ( current_user_can( 'edit_post', $id ) || current_user_can( 'edit_others_posts' ) );
+	}
+
+	/**
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response
+	 */
+	public static function rest_status( $request ) {
+		return rest_ensure_response( Plugin::instance()->storage()->status( (int) $request['id'] ) );
+	}
+
+	/**
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response
+	 */
+	public static function rest_offload( $request ) {
+		$async = null === $request->get_param( 'async' ) ? true : (bool) $request->get_param( 'async' );
+
+		return rest_ensure_response( Plugin::instance()->storage()->offload_attachment( (int) $request['id'], array( 'async' => $async ) ) );
+	}
+
+	/**
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response
+	 */
+	public static function rest_replace( $request ) {
+		return rest_ensure_response( Plugin::instance()->storage()->replace_attachment( (int) $request['id'], array( 'async' => false ) ) );
+	}
+
+	/**
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response
+	 */
+	public static function rest_delete( $request ) {
+		return rest_ensure_response( Plugin::instance()->storage()->delete_attachment( (int) $request['id'] ) );
+	}
+}
