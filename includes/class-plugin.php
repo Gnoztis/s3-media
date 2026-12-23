@@ -28,6 +28,7 @@ final class Plugin {
 
 		Config::cleanup();
 		Queue::register();
+		Backfill::register();
 		Urls::register();
 		Admin::register();
 
@@ -55,7 +56,11 @@ final class Plugin {
 
 		$mime = (string) get_post_mime_type( (int) $attachment_id );
 
-		if ( str_starts_with( $mime, 'image/' ) ) {
+		$parent = (int) wp_get_post_parent_id( (int) $attachment_id );
+
+		// Only images that belong to a post (featured or uploaded into it).
+		// Pages, other post types and unattached library files are not touched.
+		if ( $parent > 0 && 'post' === get_post_type( $parent ) && str_starts_with( $mime, 'image/' ) ) {
 			$plugin->storage->register_attachment( (int) $attachment_id, array( 'source' => 'upload' ) );
 		}
 

@@ -6,28 +6,69 @@ namespace S3Media;
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
- * Web backfill: registers existing image attachments for offload in batches.
+ * Automatic backfill of images that belong to posts.
  *
- * Nothing runs automatically: the admin sees the counts and bytes first, then
- * presses the button. Registration only builds the mapping and queues uploads;
- * the normal queue worker does the S3 work with its usual retry rules.
+ * Only attachments whose parent is a post of type "post" take part: featured
+ * images and images uploaded into a post. Images of pages, other post types,
+ * unattached media library items are not touched (yet).
+ *
+ * Runs by itself on WP-Cron: every tick registers a small batch of candidates
+ * (mapping + queue); the normal queue worker uploads and verifies them.
  */
 final class Backfill {
 
+	public const HOOK = 's3m_backfill_tick';
+
+	public static function register(): void {
+		add_action( self::HOOK, array( self::class, 'auto_step' ) );
+		add_action( 'init', array( self::class, 'ensure_scheduled' ), 30 );
+	}
+
+	public static function ensure_scheduled(): void {
+		if ( ! wp_next_scheduled( self::HOOK ) ) {
+			wp_schedule_event( time() + 60, Config::CRON_SCHEDULE, self::HOOK );
+		}
+	}
+
 	/**
+	 * One automatic tick: registers up to s3m_backfill_per_tick candidates.
+	 * Does nothing while S3 is disabled or not configured.
+	 */
+	public static function auto_step(): void {
+		if ( ! Config::enabled() || ! Config::is_configured() ) {
+			return;
+		}
+
+		$limit = max( 1, min( 100, (int) apply_filters( 's3m_backfill_per_tick', 20 ) ) );
+
+		self::apply( $limit );
+	}
+
+	/**
+	 * Images attached to posts only.
+	 *
 	 * @return array{total:int,registered:int,candidates:int}
 	 */
 	public static function stats(): array {
 		global $wpdb;
 
 		$total = (int) $wpdb->get_var(
-			$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type='attachment' AND post_status='inherit' AND post_mime_type LIKE %s", 'image/%' )
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->posts} p INNER JOIN {$wpdb->posts} parent ON parent.ID = p.post_parent AND parent.post_type = %s
+				 WHERE p.post_type='attachment' AND p.post_status='inherit' AND p.post_mime_type LIKE %s",
+				'post',
+				'image/%'
+			)
 		);
 
 		$registered = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(DISTINCT p.ID) FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s WHERE p.post_type='attachment' AND p.post_status='inherit' AND p.post_mime_type LIKE 'image/%'",
-				Config::META_KEY
+				"SELECT COUNT(DISTINCT p.ID) FROM {$wpdb->posts} p INNER JOIN {$wpdb->posts} parent ON parent.ID = p.post_parent AND parent.post_type = %s
+				 INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
+				 WHERE p.post_type='attachment' AND p.post_status='inherit' AND p.post_mime_type LIKE %s",
+				'post',
+				Config::META_KEY,
+				'image/%'
 			)
 		);
 
@@ -43,7 +84,7 @@ final class Backfill {
 	 * @return array{candidates:int,bytes:int}
 	 */
 	public static function dry_run( int $limit = 0 ): array {
-		$ids = self::candidate_ids( $limit );
+		$ids     = self::candidate_ids( $limit );
 		$uploads = wp_get_upload_dir();
 		$bytes   = 0;
 
@@ -102,7 +143,7 @@ final class Backfill {
 			'orderby'        => 'ID',
 			'order'          => 'ASC',
 			'no_found_rows'  => true,
-			'posts_per_page' => $limit > 0 ? $limit : -1,
+			'posts_per_page' => $limit > 0 ? $limit * 4 : -1,
 			'meta_query'     => array(
 				array(
 					'key'     => Config::META_KEY,
@@ -111,6 +152,21 @@ final class Backfill {
 			),
 		);
 
-		return array_map( 'intval', get_posts( $args ) );
+		$out = array();
+
+		foreach ( get_posts( $args ) as $id ) {
+			$id     = (int) $id;
+			$parent = (int) wp_get_post_parent_id( $id );
+
+			if ( $parent > 0 && 'post' === get_post_type( $parent ) ) {
+				$out[] = $id;
+			}
+
+			if ( $limit > 0 && count( $out ) >= $limit ) {
+				break;
+			}
+		}
+
+		return $out;
 	}
 }

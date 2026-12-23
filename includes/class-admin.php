@@ -16,8 +16,6 @@ final class Admin {
 	public static function register(): void {
 		add_action( 'admin_menu', array( self::class, 'menu' ) );
 		add_action( 'admin_post_s3m_test', array( self::class, 'handle_test' ) );
-		add_action( 'admin_post_s3m_backfill_scan', array( self::class, 'handle_backfill_scan' ) );
-		add_action( 'admin_post_s3m_backfill_apply', array( self::class, 'handle_backfill_apply' ) );
 		add_action( 'rest_api_init', array( self::class, 'routes' ) );
 	}
 
@@ -122,25 +120,11 @@ final class Admin {
 				<div class="s3m-card">
 					<h2><?php echo esc_html__( 'Миграция существующих изображений', 's3-media' ); ?></h2>
 					<div class="s3m-stats">
-						<div class="s3m-stat"><b><?php echo (int) $stats['total']; ?></b><span><?php echo esc_html__( 'изображений в медиатеке', 's3-media' ); ?></span></div>
+						<div class="s3m-stat"><b><?php echo (int) $stats['total']; ?></b><span><?php echo esc_html__( 'изображений записей', 's3-media' ); ?></span></div>
 						<div class="s3m-stat"><b><?php echo (int) $stats['registered']; ?></b><span><?php echo esc_html__( 'уже зарегистрировано', 's3-media' ); ?></span></div>
 						<div class="s3m-stat"><b><?php echo (int) $stats['candidates']; ?></b><span><?php echo esc_html__( 'кандидатов', 's3-media' ); ?></span></div>
 					</div>
-					<p><?php echo esc_html__( 'Ничего не запускается автоматически: «Посчитать» показывает объём, «Зарегистрировать партию» строит mapping и ставит upload в очередь. Префикс в S3 виртуальный - появится с первым объектом.', 's3-media' ); ?></p>
-					<div class="s3m-actions">
-						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-							<input type="hidden" name="action" value="s3m_backfill_scan" />
-							<?php wp_nonce_field( 's3m_backfill' ); ?>
-							<?php submit_button( __( 'Посчитать (dry-run)', 's3-media' ), 'secondary', 'submit', false ); ?>
-						</form>
-						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-							<input type="hidden" name="action" value="s3m_backfill_apply" />
-							<?php wp_nonce_field( 's3m_backfill' ); ?>
-							<label for="s3m-limit"><?php echo esc_html__( 'Партия:', 's3-media' ); ?></label>
-							<input type="number" id="s3m-limit" name="limit" value="50" min="1" max="500" class="small-text" />
-							<?php submit_button( __( 'Зарегистрировать партию', 's3-media' ), 'primary', 'submit', false ); ?>
-						</form>
-					</div>
+					<p><?php echo esc_html__( 'Миграция идёт сама: WP-Cron раз в минуту регистрирует до 20 кандидатов и ставит загрузку в очередь; очередь загружает и проверяет объекты, после подтверждения локальные файлы удаляются. Берутся только изображения, прикреплённые к записям (post): обложки и картинки из записей. Страницы, другие типы записей и неприкреплённые файлы не трогаются. Префикс в S3 виртуальный - появится с первым объектом.', 's3-media' ); ?></p>
 				</div>
 			<?php endif; ?>
 		</div>
