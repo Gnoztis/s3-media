@@ -36,49 +36,113 @@ final class Admin {
 			wp_die( esc_html__( 'Недостаточно прав.', 's3-media' ), '', array( 'response' => 403 ) );
 		}
 
-		$counts = Queue::counts();
-		$notice = get_transient( 's3m_test_notice' );
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( (string) $_GET['tab'] ) ) : 'status'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
+		if ( ! in_array( $tab, array( 'status', 'migration' ), true ) ) {
+			$tab = 'status';
+		}
 
+		$notice = get_transient( 's3m_test_notice' );
 		if ( is_array( $notice ) ) {
 			delete_transient( 's3m_test_notice' );
 		}
+
+		$counts = Queue::counts();
+		$base   = admin_url( 'options-general.php?page=' . self::PAGE );
+		$stats  = Backfill::stats();
 		?>
-		<div class="wrap">
-			<h1><?php echo esc_html__( 'S3 Media', 's3-media' ); ?></h1>
-			<p><?php echo esc_html__( 'Настройки плагина берутся только из констант wp-config.php - в базе данных они не хранятся. Полная документация: README.md репозитория плагина.', 's3-media' ); ?></p>
+		<div class="wrap s3m-wrap">
+			<h1>S3 Media</h1>
+			<p class="s3m-lead"><?php echo esc_html__( 'Настройки - константами в wp-config.php. Документация - README.md репозитория плагина.', 's3-media' ); ?></p>
+
+			<style>
+			.s3m-wrap .nav-tab-wrapper{margin-bottom:18px}
+			.s3m-card{background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:20px 24px;margin:0 0 18px;max-width:980px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+			.s3m-card h2{margin:0 0 14px;font-size:16px}
+			.s3m-grid{display:grid;grid-template-columns:minmax(180px,240px) 1fr;gap:8px 18px;margin:0}
+			.s3m-grid dt{font-weight:600;color:#50575e}
+			.s3m-grid dd{margin:0}
+			.s3m-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px}
+			.s3m-actions form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}
+			.s3m-actions .button{margin:0}
+			.s3m-actions input[type=number]{width:80px}
+			.s3m-stats{display:flex;gap:14px;flex-wrap:wrap;margin:4px 0 14px}
+			.s3m-stat{flex:1 1 150px;background:#f6f7f7;border:1px solid #dcdcde;border-radius:8px;padding:12px 16px}
+			.s3m-stat b{display:block;font-size:24px;line-height:1.2}
+			.s3m-stat span{color:#50575e}
+			.s3m-badge{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;font-weight:600}
+			.s3m-badge.on{background:#e7f6e9;color:#007017}
+			.s3m-badge.off{background:#fcf0e3;color:#8a4b00}
+			</style>
+
+			<nav class="nav-tab-wrapper">
+				<a class="nav-tab <?php echo 'status' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( $base . '&tab=status' ); ?>"><?php echo esc_html__( 'Статус', 's3-media' ); ?></a>
+				<a class="nav-tab <?php echo 'migration' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( $base . '&tab=migration' ); ?>"><?php echo esc_html__( 'Миграция изображений', 's3-media' ); ?></a>
+			</nav>
+
 			<?php if ( is_array( $notice ) ) : ?>
 				<div class="notice notice-<?php echo ! empty( $notice['ok'] ) ? 'success' : 'warning'; ?>"><p><?php echo esc_html( (string) ( $notice['text'] ?? '' ) ); ?></p></div>
 			<?php endif; ?>
-			<table class="form-table" role="presentation">
-				<tr><th scope="row"><?php echo esc_html__( 'Загрузка включена (S3M_ENABLED)', 's3-media' ); ?></th><td><code><?php echo Config::enabled() ? 'true' : 'false'; ?></code></td></tr>
-				<tr><th scope="row"><?php echo esc_html__( 'Endpoint (S3M_ENDPOINT)', 's3-media' ); ?></th><td><code><?php echo esc_html( '' !== Config::endpoint() ? Config::endpoint() : '-' ); ?></code></td></tr>
-				<tr><th scope="row"><?php echo esc_html__( 'Регион (S3M_REGION)', 's3-media' ); ?></th><td><code><?php echo esc_html( '' !== Config::region() ? Config::region() : '-' ); ?></code></td></tr>
-				<tr><th scope="row"><?php echo esc_html__( 'Bucket (S3M_BUCKET)', 's3-media' ); ?></th><td><code><?php echo esc_html( '' !== Config::bucket() ? Config::bucket() : '-' ); ?></code></td></tr>
-				<tr><th scope="row"><?php echo esc_html__( 'Префикс (S3M_PREFIX)', 's3-media' ); ?></th><td><code><?php echo esc_html( '' !== Config::prefix() ? Config::prefix() : __( '(корень bucket)', 's3-media' ) ); ?></code></td></tr>
-				<tr><th scope="row"><?php echo esc_html__( 'Ключи (S3M_ACCESS_KEY / S3M_SECRET_KEY)', 's3-media' ); ?></th><td><code><?php echo Config::is_configured() ? esc_html__( 'заданы', 's3-media' ) : esc_html__( 'не заданы', 's3-media' ); ?></code></td></tr>
-				<tr><th scope="row"><?php echo esc_html__( 'Очередь', 's3-media' ); ?></th><td><code><?php echo esc_html( sprintf( 'queued %d / running %d / failed %d', $counts['queued'], $counts['running'], $counts['failed'] ) ); ?></code></td></tr>
-			</table>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<input type="hidden" name="action" value="s3m_test" />
-				<?php wp_nonce_field( 's3m_test' ); ?>
-				<?php submit_button( __( 'Проверить соединение', 's3-media' ), 'secondary', 'submit', false ); ?>
-			</form>
 
-			<h2><?php echo esc_html__( 'Миграция существующих изображений', 's3-media' ); ?></h2>
-			<?php $stats = Backfill::stats(); ?>
-			<p><?php echo esc_html( sprintf( __( 'Изображений в медиатеке: %1$d. Уже зарегистрировано: %2$d. Кандидатов: %3$d.', 's3-media' ), $stats['total'], $stats['registered'], $stats['candidates'] ) ); ?></p>
-			<p class="description"><?php echo esc_html__( 'Автоматически ничего не запускается. Сначала «Посчитать», затем регистрировать партиями - каждая партия ставится в очередь, WP-Cron загружает объекты и проверяет их. Префикс в S3 - виртуальный: он появится при загрузке первого объекта. Локальные файлы не удаляются.', 's3-media' ); ?></p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline-block;margin-right:1em;">
-				<input type="hidden" name="action" value="s3m_backfill_scan" />
-				<?php wp_nonce_field( 's3m_backfill' ); ?>
-				<?php submit_button( __( 'Посчитать (dry-run)', 's3-media' ), 'secondary', 'submit', false ); ?>
-			</form>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline-block;">
-				<input type="hidden" name="action" value="s3m_backfill_apply" />
-				<?php wp_nonce_field( 's3m_backfill' ); ?>
-				<label><?php echo esc_html__( 'Партия:', 's3-media' ); ?> <input type="number" name="limit" value="50" min="1" max="500" class="small-text" /></label>
-				<?php submit_button( __( 'Зарегистрировать следующую партию', 's3-media' ), 'secondary', 'submit', false ); ?>
-			</form>
+			<?php if ( 'status' === $tab ) : ?>
+				<div class="s3m-card">
+					<h2><?php echo esc_html__( 'Подключение', 's3-media' ); ?></h2>
+					<dl class="s3m-grid">
+						<dt><?php echo esc_html__( 'Загрузка (S3M_ENABLED)', 's3-media' ); ?></dt>
+						<dd><span class="s3m-badge <?php echo Config::enabled() ? 'on' : 'off'; ?>"><?php echo Config::enabled() ? 'true' : 'false'; ?></span></dd>
+						<dt><?php echo esc_html__( 'Endpoint (S3M_ENDPOINT)', 's3-media' ); ?></dt>
+						<dd><code><?php echo esc_html( '' !== Config::endpoint() ? Config::endpoint() : '-' ); ?></code></dd>
+						<dt><?php echo esc_html__( 'Регион (S3M_REGION)', 's3-media' ); ?></dt>
+						<dd><code><?php echo esc_html( '' !== Config::region() ? Config::region() : '-' ); ?></code></dd>
+						<dt><?php echo esc_html__( 'Bucket (S3M_BUCKET)', 's3-media' ); ?></dt>
+						<dd><code><?php echo esc_html( '' !== Config::bucket() ? Config::bucket() : '-' ); ?></code></dd>
+						<dt><?php echo esc_html__( 'Префикс (S3M_PREFIX)', 's3-media' ); ?></dt>
+						<dd><code><?php echo esc_html( '' !== Config::prefix() ? Config::prefix() : __( '(корень bucket - объекты появятся с первой загрузкой)', 's3-media' ) ); ?></code></dd>
+						<dt><?php echo esc_html__( 'Ключи (S3M_ACCESS_KEY / S3M_SECRET_KEY)', 's3-media' ); ?></dt>
+						<dd><span class="s3m-badge <?php echo Config::is_configured() ? 'on' : 'off'; ?>"><?php echo Config::is_configured() ? esc_html__( 'заданы', 's3-media' ) : esc_html__( 'не заданы', 's3-media' ); ?></span></dd>
+					</dl>
+					<div class="s3m-actions">
+						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+							<input type="hidden" name="action" value="s3m_test" />
+							<?php wp_nonce_field( 's3m_test' ); ?>
+							<?php submit_button( __( 'Проверить соединение', 's3-media' ), 'secondary', 'submit', false ); ?>
+						</form>
+					</div>
+				</div>
+
+				<div class="s3m-card">
+					<h2><?php echo esc_html__( 'Очередь', 's3-media' ); ?></h2>
+					<div class="s3m-stats">
+						<div class="s3m-stat"><b><?php echo (int) $counts['queued']; ?></b><span><?php echo esc_html__( 'в очереди', 's3-media' ); ?></span></div>
+						<div class="s3m-stat"><b><?php echo (int) $counts['running']; ?></b><span><?php echo esc_html__( 'выполняется', 's3-media' ); ?></span></div>
+						<div class="s3m-stat"><b><?php echo (int) $counts['failed']; ?></b><span><?php echo esc_html__( 'с ошибкой', 's3-media' ); ?></span></div>
+					</div>
+					<p class="description"><?php echo esc_html__( 'Очередь обрабатывает WP-Cron раз в минуту: до 20 секунд за тик, до 4 попыток с backoff. Статус вложения - wp s3-media status <id>.', 's3-media' ); ?></p>
+				</div>
+			<?php else : ?>
+				<div class="s3m-card">
+					<h2><?php echo esc_html__( 'Миграция существующих изображений', 's3-media' ); ?></h2>
+					<div class="s3m-stats">
+						<div class="s3m-stat"><b><?php echo (int) $stats['total']; ?></b><span><?php echo esc_html__( 'изображений в медиатеке', 's3-media' ); ?></span></div>
+						<div class="s3m-stat"><b><?php echo (int) $stats['registered']; ?></b><span><?php echo esc_html__( 'уже зарегистрировано', 's3-media' ); ?></span></div>
+						<div class="s3m-stat"><b><?php echo (int) $stats['candidates']; ?></b><span><?php echo esc_html__( 'кандидатов', 's3-media' ); ?></span></div>
+					</div>
+					<p><?php echo esc_html__( 'Ничего не запускается автоматически: «Посчитать» показывает объём, «Зарегистрировать партию» строит mapping и ставит upload в очередь. Префикс в S3 виртуальный - появится с первым объектом.', 's3-media' ); ?></p>
+					<div class="s3m-actions">
+						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+							<input type="hidden" name="action" value="s3m_backfill_scan" />
+							<?php wp_nonce_field( 's3m_backfill' ); ?>
+							<?php submit_button( __( 'Посчитать (dry-run)', 's3-media' ), 'secondary', 'submit', false ); ?>
+						</form>
+						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+							<input type="hidden" name="action" value="s3m_backfill_apply" />
+							<?php wp_nonce_field( 's3m_backfill' ); ?>
+							<label for="s3m-limit"><?php echo esc_html__( 'Партия:', 's3-media' ); ?></label>
+							<input type="number" id="s3m-limit" name="limit" value="50" min="1" max="500" class="small-text" />
+							<?php submit_button( __( 'Зарегистрировать партию', 's3-media' ), 'primary', 'submit', false ); ?>
+						</form>
+					</div>
+				</div>
+			<?php endif; ?>
 		</div>
 		<?php
 	}
@@ -107,7 +171,7 @@ final class Admin {
 			60
 		);
 
-		wp_safe_redirect( admin_url( 'options-general.php?page=' . self::PAGE ) );
+		wp_safe_redirect( admin_url( 'options-general.php?page=' . self::PAGE . '&tab=status' ) );
 		exit;
 	}
 
@@ -122,7 +186,7 @@ final class Admin {
 
 		set_transient( 's3m_test_notice', array( 'ok' => true, 'text' => sprintf( __( 'Кандидатов на миграцию: %d. Объём оригиналов: %s МБ. Нажмите «Зарегистрировать следующую партию», чтобы поставить их в очередь.', 's3-media' ), (int) $dry['candidates'], number_format_i18n( $dry['bytes'] / 1048576, 2 ) ) ), 300 );
 
-		wp_safe_redirect( admin_url( 'options-general.php?page=' . self::PAGE ) );
+		wp_safe_redirect( admin_url( 'options-general.php?page=' . self::PAGE . '&tab=migration' ) );
 		exit;
 	}
 
@@ -143,7 +207,7 @@ final class Admin {
 			set_transient( 's3m_test_notice', array( 'ok' => true, 'text' => sprintf( __( 'Зарегистрировано и поставлено в очередь: %1$d. Осталось кандидатов: %2$d. Загрузку выполняет очередь (WP-Cron) - обновите страницу через минуту.', 's3-media' ), (int) $done['queued'], (int) $done['left'] ) ), 300 );
 		}
 
-		wp_safe_redirect( admin_url( 'options-general.php?page=' . self::PAGE ) );
+		wp_safe_redirect( admin_url( 'options-general.php?page=' . self::PAGE . '&tab=migration' ) );
 		exit;
 	}
 
