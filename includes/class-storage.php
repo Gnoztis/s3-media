@@ -33,7 +33,10 @@ final class Storage {
 			return $this->snapshot( $attachment_id );
 		}
 
-		$objects = $this->build_objects( $attachment_id );
+		// wp_generate_attachment_metadata filter runs before WordPress saves the
+		// metadata: use the array passed in, otherwise the sizes list would be empty
+		// and only the original file would go to S3.
+		$objects = $this->build_objects( $attachment_id, is_array( $args['metadata'] ?? null ) ? $args['metadata'] : null );
 
 		if ( array() === $objects ) {
 			$meta = array(
@@ -721,7 +724,7 @@ final class Storage {
 	 *
 	 * @return array<int,array<string,mixed>>
 	 */
-	private function build_objects( int $attachment_id ): array {
+	private function build_objects( int $attachment_id, ?array $metadata = null ): array {
 		$file = (string) get_post_meta( $attachment_id, '_wp_attached_file', true );
 
 		if ( '' === $file ) {
@@ -741,8 +744,11 @@ final class Storage {
 			return array();
 		}
 
-		$metadata = wp_get_attachment_metadata( $attachment_id );
-		$older    = array();
+		if ( null === $metadata ) {
+			$metadata = wp_get_attachment_metadata( $attachment_id );
+		}
+
+		$older = array();
 
 		if ( is_array( $metadata ) ) {
 			foreach ( (array) ( $metadata['sizes'] ?? array() ) as $size ) {

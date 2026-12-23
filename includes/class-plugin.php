@@ -62,7 +62,16 @@ final class Plugin {
 		// Only images that belong to a post (featured or uploaded into it).
 		// Pages, other post types and unattached library files are not touched.
 		if ( $parent > 0 && 'post' === get_post_type( $parent ) && str_starts_with( $mime, 'image/' ) ) {
-			$plugin->storage->register_attachment( (int) $attachment_id, array( 'source' => 'upload' ) );
+			$snap = $plugin->storage->register_attachment( (int) $attachment_id, array(
+				'source'   => 'upload',
+				'metadata' => is_array( $metadata ) ? $metadata : null,
+			) );
+
+			// New uploads (Media, REST, the automatic generator): upload right away so
+			// the generation does not sit in the queue until the next cron tick.
+			if ( 'queued' === ( $snap['status'] ?? '' ) && $plugin->storage->is_available() ) {
+				$plugin->storage->offload_attachment( (int) $attachment_id, array( 'async' => false ) );
+			}
 		}
 
 		return $metadata;
