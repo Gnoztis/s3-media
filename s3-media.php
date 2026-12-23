@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       S3 Media
  * Description:       Хранит новые медиафайлы WordPress в S3 REG.RU и даёт публичный storage API для других плагинов.
- * Version:           0.10.0
+ * Version:           0.11.0
  * Requires at least: 6.4
  * Requires PHP:      8.0
  * Author:            Gnostis
@@ -15,7 +15,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-define( 'S3M_VERSION', '0.10.0' );
+define( 'S3M_VERSION', '0.11.0' );
 define( 'S3M_FILE', __FILE__ );
 define( 'S3M_DIR', plugin_dir_path( __FILE__ ) );
 define( 'S3M_URL', plugin_dir_url( __FILE__ ) );
@@ -28,6 +28,7 @@ require_once S3M_DIR . 'includes/class-backfill.php';
 require_once S3M_DIR . 'includes/class-storage.php';
 require_once S3M_DIR . 'includes/class-urls.php';
 require_once S3M_DIR . 'includes/class-admin.php';
+require_once S3M_DIR . 'includes/class-media-library.php';
 require_once S3M_DIR . 'includes/class-cli.php';
 require_once S3M_DIR . 'includes/class-plugin.php';
 
