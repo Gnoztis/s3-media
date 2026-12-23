@@ -82,14 +82,19 @@ final class Admin {
 						<td><input class="regular-text" type="text" id="s3m-prefix" name="<?php echo esc_attr( Config::OPTION ); ?>[prefix]" value="<?php echo esc_attr( (string) $settings['prefix'] ); ?>" placeholder="media/ (пусто - корень bucket)" /></td>
 					</tr>
 					<tr>
-						<th scope="row"><label for="s3m-access-key"><?php echo esc_html__( 'Access key', 's3-media' ); ?></label></th>
-						<td><input class="regular-text" type="text" autocomplete="off" id="s3m-access-key" name="<?php echo esc_attr( Config::OPTION ); ?>[access_key]" value="<?php echo esc_attr( (string) ( $settings['access_key'] ?? '' ) ); ?>" />
-						<p class="description"><?php echo esc_html__( 'Или задайте константу S3M_ACCESS_KEY в wp-config.php - она главнее.', 's3-media' ); ?></p></td>
-					</tr>
-					<tr>
-						<th scope="row"><label for="s3m-secret-key"><?php echo esc_html__( 'Secret key', 's3-media' ); ?></label></th>
-						<td><input class="regular-text" type="password" autocomplete="new-password" id="s3m-secret-key" name="<?php echo esc_attr( Config::OPTION ); ?>[secret_key]" value="" placeholder="<?php echo esc_attr( '' !== (string) ( $settings['secret_key'] ?? '' ) ? __( 'сохранён - оставьте пустым, чтобы не менять', 's3-media' ) : '' ); ?>" />
-						<p class="description"><?php echo esc_html__( 'Секрет не выводится на страницу. Пустое поле сохраняет прежний. Или константа S3M_SECRET_KEY в wp-config.php.', 's3-media' ); ?></p></td>
+						<th scope="row"><?php echo esc_html__( 'Ключи доступа', 's3-media' ); ?></th>
+						<td>
+							<?php if ( Config::is_configured() ) : ?>
+								<code><?php echo esc_html__( 'заданы - плагин готов к загрузке', 's3-media' ); ?></code>
+							<?php else : ?>
+								<code><?php echo esc_html__( 'не заданы', 's3-media' ); ?></code>
+							<?php endif; ?>
+							<p class="description"><?php echo esc_html__( 'Ключи не хранятся в базе данных и не вводятся на этой странице. Добавьте две константы в wp-config.php сайта:', 's3-media' ); ?></p>
+							<pre style="padding:10px;background:#f6f7f7;border:1px solid #dcdcde;">define( 'S3M_ACCESS_KEY', 'ВАШ_ACCESS_KEY' );
+define( 'S3M_SECRET_KEY', 'ВАШ_SECRET_KEY' );</pre>
+							<p class="description"><?php echo esc_html__( 'Строку добавьте до строки \'That\'s all, stop editing!\' (или в начало файла). После сохранения wp-config.php обновите эту страницу. Вместо констант можно задать фильтры s3m_access_key и s3m_secret_key в mu-plugin.', 's3-media' ); ?></p>
+							<p class="description"><?php echo esc_html__( 'Ключ лучше выпускать отдельный, с правами только на PUT/GET/HEAD/DELETE объектов под выбранным префиксом. Поля выше (endpoint, регион, bucket, префикс) хранятся в базе и этой страницей сохраняются.', 's3-media' ); ?></p>
+						</td>
 					</tr>
 					<tr>
 						<th scope="row"><?php echo esc_html__( 'Очередь', 's3-media' ); ?></th>
