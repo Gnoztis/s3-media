@@ -1,16 +1,16 @@
 <?php
 declare(strict_types=1);
 
-namespace Wp1275\S3Media;
+namespace S3Media;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
- * Public storage service (API 1.0) of 1275 S3 Media.
+ * Public storage service (API 1.0) of S3 Media.
  *
  * WordPress attachment meta stays untouched: _wp_attached_file and
  * _wp_attachment_metadata keep pointing at the local upload. This service keeps
- * its own mapping in _wp1275_s3_media (generation -> objects -> S3 keys) and
+ * its own mapping in _s3m (generation -> objects -> S3 keys) and
  * only a verified, complete generation may switch public URLs to S3.
  */
 final class Storage {
@@ -64,7 +64,7 @@ final class Storage {
 			'generations'       => array( $generation => $record ),
 			'active_generation' => null,
 			'previous_generation' => null,
-			'created_by'        => 'wp1275_s3_media',
+			'created_by'        => 's3m',
 			'source'            => sanitize_key( (string) ( $args['source'] ?? '' ) ),
 			'idempotency_key'   => sanitize_text_field( (string) ( $args['idempotency_key'] ?? '' ) ),
 			'updated_at'        => time(),
@@ -76,7 +76,7 @@ final class Storage {
 			$this->queue_upload( $attachment_id, $generation, $meta );
 		}
 
-		do_action( 'wp1275_s3_media_registered', $attachment_id, $this->snapshot( $attachment_id ) );
+		do_action( 's3m_registered', $attachment_id, $this->snapshot( $attachment_id ) );
 
 		return $this->snapshot( $attachment_id );
 	}
@@ -236,7 +236,7 @@ final class Storage {
 			$after['generations'][ $old ]['status'] = 'retired';
 			$this->save_meta( $attachment_id, $after );
 			Queue::enqueue( $attachment_id, $old, 'delete' );
-			do_action( 'wp1275_s3_media_replaced', $attachment_id, $old, $this->snapshot( $attachment_id ) );
+			do_action( 's3m_replaced', $attachment_id, $old, $this->snapshot( $attachment_id ) );
 		}
 
 		return $this->snapshot( $attachment_id );
@@ -323,7 +323,7 @@ final class Storage {
 			return $this->snapshot( $attachment_id );
 		}
 
-		do_action( 'wp1275_s3_media_deleted', $attachment_id, $this->snapshot( $attachment_id ) );
+		do_action( 's3m_deleted', $attachment_id, $this->snapshot( $attachment_id ) );
 
 		$snapshot                  = $this->snapshot( $attachment_id );
 		$snapshot['deleted_keys']  = $deleted;
@@ -512,7 +512,7 @@ final class Storage {
 			$meta['updated_at'] = time();
 			$this->save_meta( $attachment_id, $meta );
 
-			do_action( 'wp1275_s3_media_offload_failed', $attachment_id, $this->snapshot( $attachment_id ) );
+			do_action( 's3m_offload_failed', $attachment_id, $this->snapshot( $attachment_id ) );
 
 			return array( 'ok' => false, 'retry' => true, 'error' => $error );
 		}
@@ -551,7 +551,7 @@ final class Storage {
 
 		$this->save_meta( $attachment_id, $meta );
 
-		do_action( 'wp1275_s3_media_offload_completed', $attachment_id, $this->snapshot( $attachment_id ) );
+		do_action( 's3m_offload_completed', $attachment_id, $this->snapshot( $attachment_id ) );
 
 		return array( 'ok' => true, 'retry' => false, 'error' => '' );
 	}
@@ -607,7 +607,7 @@ final class Storage {
 
 		$this->save_meta( $attachment_id, $meta );
 
-		do_action( 'wp1275_s3_media_deleted', $attachment_id, $this->snapshot( $attachment_id ) );
+		do_action( 's3m_deleted', $attachment_id, $this->snapshot( $attachment_id ) );
 
 		return array( 'ok' => true, 'retry' => false, 'error' => '' );
 	}
@@ -821,14 +821,14 @@ final class Storage {
 	}
 
 	private function peek_generation(): string {
-		$seq = (int) get_option( 'wp1275_s3_media_gen_seq', 0 );
+		$seq = (int) get_option( 's3m_gen_seq', 0 );
 
 		return 'g' . ( $seq + 1 );
 	}
 
 	private function next_generation(): string {
-		$seq = (int) get_option( 'wp1275_s3_media_gen_seq', 0 ) + 1;
-		update_option( 'wp1275_s3_media_gen_seq', $seq, false );
+		$seq = (int) get_option( 's3m_gen_seq', 0 ) + 1;
+		update_option( 's3m_gen_seq', $seq, false );
 
 		return 'g' . $seq;
 	}

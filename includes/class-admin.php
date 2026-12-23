@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace Wp1275\S3Media;
+namespace S3Media;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
@@ -10,14 +10,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
  */
 final class Admin {
 
-	public const PAGE = 'wp1275-s3-media';
+	public const PAGE = 's3-media';
 	public const NS   = 's3-media/v1';
 
 	public static function register(): void {
 		Config::register_settings();
 
 		add_action( 'admin_menu', array( self::class, 'menu' ) );
-		add_action( 'admin_post_wp1275_s3_media_test', array( self::class, 'handle_test' ) );
+		add_action( 'admin_post_s3m_test', array( self::class, 'handle_test' ) );
 		add_action( 'rest_api_init', array( self::class, 'routes' ) );
 	}
 
@@ -38,22 +38,22 @@ final class Admin {
 
 		$settings = Config::settings();
 		$counts   = Queue::counts();
-		$notice   = get_transient( 'wp1275_s3_media_test_notice' );
+		$notice   = get_transient( 's3m_test_notice' );
 
 		if ( is_array( $notice ) ) {
-			delete_transient( 'wp1275_s3_media_test_notice' );
+			delete_transient( 's3m_test_notice' );
 		}
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'S3 Media', 's3-media' ); ?></h1>
-			<p><?php echo esc_html__( 'Новые медиафайлы WordPress сохраняются локально и загружаются в S3 REG.RU. Локальный файл остаётся резервной копией.', 's3-media' ); ?></p>
+			<p><?php echo esc_html__( 'Новые медиафайлы WordPress сохраняются локально и загружаются в S3-совместимое хранилище. Локальный файл остаётся резервной копией.', 's3-media' ); ?></p>
 
 			<?php if ( is_array( $notice ) ) : ?>
 				<div class="notice notice-<?php echo ! empty( $notice['ok'] ) ? 'success' : 'warning'; ?>"><p><?php echo esc_html( (string) ( $notice['text'] ?? '' ) ); ?></p></div>
 			<?php endif; ?>
 
 			<form method="post" action="options.php">
-				<?php settings_fields( 'wp1275_s3_media_settings' ); ?>
+				<?php settings_fields( 's3m_settings_group' ); ?>
 				<table class="form-table" role="presentation">
 					<tr>
 						<th scope="row"><?php echo esc_html__( 'Загружать новые медиафайлы в S3', 's3-media' ); ?></th>
@@ -66,16 +66,20 @@ final class Admin {
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><?php echo esc_html__( 'Адрес сервиса', 's3-media' ); ?></th>
-						<td><code><?php echo esc_html( Config::endpoint() ); ?></code></td>
+						<th scope="row"><label for="s3m-endpoint"><?php echo esc_html__( 'Адрес сервиса (endpoint)', 's3-media' ); ?></label></th>
+						<td><input class="regular-text" type="text" id="s3m-endpoint" name="<?php echo esc_attr( Config::OPTION ); ?>[endpoint]" value="<?php echo esc_attr( (string) $settings['endpoint'] ); ?>" placeholder="https://s3.example.com" /></td>
 					</tr>
 					<tr>
-						<th scope="row"><?php echo esc_html__( 'Bucket / регион', 's3-media' ); ?></th>
-						<td><code><?php echo esc_html( Config::bucket() . ' / ' . Config::region() ); ?></code></td>
+						<th scope="row"><label for="s3m-region"><?php echo esc_html__( 'Регион', 's3-media' ); ?></label></th>
+						<td><input class="regular-text" type="text" id="s3m-region" name="<?php echo esc_attr( Config::OPTION ); ?>[region]" value="<?php echo esc_attr( (string) $settings['region'] ); ?>" placeholder="us-east-1" /></td>
 					</tr>
 					<tr>
-						<th scope="row"><?php echo esc_html__( 'Префикс', 's3-media' ); ?></th>
-						<td><code><?php echo esc_html( Config::prefix() ); ?></code></td>
+						<th scope="row"><label for="s3m-bucket"><?php echo esc_html__( 'Bucket', 's3-media' ); ?></label></th>
+						<td><input class="regular-text" type="text" id="s3m-bucket" name="<?php echo esc_attr( Config::OPTION ); ?>[bucket]" value="<?php echo esc_attr( (string) $settings['bucket'] ); ?>" placeholder="my-bucket" /></td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="s3m-prefix"><?php echo esc_html__( 'Префикс ключей (необязательно)', 's3-media' ); ?></label></th>
+						<td><input class="regular-text" type="text" id="s3m-prefix" name="<?php echo esc_attr( Config::OPTION ); ?>[prefix]" value="<?php echo esc_attr( (string) $settings['prefix'] ); ?>" placeholder="media/ (пусто - корень bucket)" /></td>
 					</tr>
 					<tr>
 						<th scope="row"><?php echo esc_html__( 'Ключи доступа', 's3-media' ); ?></th>
@@ -84,7 +88,7 @@ final class Admin {
 								<code><?php echo esc_html__( 'заданы (значения не показываются)', 's3-media' ); ?></code>
 							<?php else : ?>
 								<code><?php echo esc_html__( 'не заданы', 's3-media' ); ?></code>
-								<p class="description"><?php echo esc_html__( 'Пропишите в wp-config.php константы WP1275_S3_MEDIA_ACCESS_KEY и WP1275_S3_MEDIA_SECRET_KEY. Здесь они не хранятся.', 's3-media' ); ?></p>
+								<p class="description"><?php echo esc_html__( 'Пропишите в wp-config.php константы S3M_ACCESS_KEY и S3M_SECRET_KEY. Здесь они не хранятся.', 's3-media' ); ?></p>
 							<?php endif; ?>
 						</td>
 					</tr>
@@ -97,8 +101,8 @@ final class Admin {
 			</form>
 
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<input type="hidden" name="action" value="wp1275_s3_media_test" />
-				<?php wp_nonce_field( 'wp1275_s3_media_test' ); ?>
+				<input type="hidden" name="action" value="s3m_test" />
+				<?php wp_nonce_field( 's3m_test' ); ?>
 				<?php submit_button( __( 'Проверить соединение', 's3-media' ), 'secondary', 'submit', false ); ?>
 			</form>
 		</div>
@@ -110,13 +114,13 @@ final class Admin {
 			wp_die( esc_html__( 'Недостаточно прав.', 's3-media' ), '', array( 'response' => 403 ) );
 		}
 
-		check_admin_referer( 'wp1275_s3_media_test' );
+		check_admin_referer( 's3m_test' );
 
 		$client = S3_Client::from_config();
 		$result = $client ? $client->test_connection() : array( 'ok' => false, 'code' => 0 );
 
 		set_transient(
-			'wp1275_s3_media_test_notice',
+			's3m_test_notice',
 			array(
 				'ok'   => ! empty( $result['ok'] ),
 				'text' => ! empty( $result['ok'] )

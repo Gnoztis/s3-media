@@ -137,13 +137,13 @@ final class WSSM_GitHub_Updater {
 	 * "update available" badge with an empty update list.
 	 */
 	public static function basename(): string {
-		$basename = plugin_basename( WP1275_S3_MEDIA_FILE );
+		$basename = plugin_basename( S3M_FILE );
 
 		if ( $basename === '' ) {
 			// plugin_basename() returns the path relative to the plugin
 			// directory; an empty result means the main file was not inside
 			// it, so fall back to the documented layout.
-			$basename = 's3-media' . '/' . wp_basename( WP1275_S3_MEDIA_FILE );
+			$basename = 's3-media' . '/' . wp_basename( S3M_FILE );
 		}
 
 		return $basename;
@@ -222,7 +222,7 @@ final class WSSM_GitHub_Updater {
 
 		// Newer than the running code (constant) and than the files on
 		// disk (header), otherwise there is nothing to install.
-		if ( version_compare( $release['version'], WP1275_S3_MEDIA_VERSION, '<=' )
+		if ( version_compare( $release['version'], S3M_VERSION, '<=' )
 			|| version_compare( $release['version'], $installed, '<=' ) ) {
 			return $transient;
 		}
@@ -259,12 +259,12 @@ final class WSSM_GitHub_Updater {
 	 */
 	private function installed_version(): string {
 		$data = function_exists( 'get_file_data' )
-			? get_file_data( WP1275_S3_MEDIA_FILE, [ 'Version' => 'Version' ], 'plugin' )
+			? get_file_data( S3M_FILE, [ 'Version' => 'Version' ], 'plugin' )
 			: [];
 
 		$version = isset( $data['Version'] ) ? trim( (string) $data['Version'] ) : '';
 
-		return $version !== '' ? $version : WP1275_S3_MEDIA_VERSION;
+		return $version !== '' ? $version : S3M_VERSION;
 	}
 
 	/**
@@ -293,7 +293,7 @@ final class WSSM_GitHub_Updater {
 
 		// Not newer than the constant either — the same phantom, seen from
 		// the other side.
-		if ( version_compare( $offered, WP1275_S3_MEDIA_VERSION, '<=' ) ) {
+		if ( version_compare( $offered, S3M_VERSION, '<=' ) ) {
 			unset( $transient->response[ $basename ] );
 		}
 	}
@@ -310,7 +310,7 @@ final class WSSM_GitHub_Updater {
 	 * @param string $basename Our real basename, kept as is.
 	 */
 	private function purge_stale_entries( $transient, string $basename ): void {
-		$main = wp_basename( WP1275_S3_MEDIA_FILE );
+		$main = wp_basename( S3M_FILE );
 
 		foreach ( [ 'response', 'no_update' ] as $bucket ) {
 			if ( ! isset( $transient->$bucket ) || ! is_array( $transient->$bucket ) ) {
@@ -375,7 +375,7 @@ final class WSSM_GitHub_Updater {
 			'download_link' => $release['package'],
 			'last_updated'  => $release['published_at'],
 			'sections'      => [
-				'description' => __( 'Хранит новые медиафайлы WordPress в S3 REG.RU и даёт публичный storage API для других плагинов.', 's3-media' ),
+				'description' => __( 'Публичный storage API и загрузка новых медиафайлов WordPress в любое S3-совместимое хранилище.', 's3-media' ),
 				'changelog'   => $release['body'] !== '' ? wpautop( $release['body'] ) : __( 'Описание изменений в релизе не заполнено.', 's3-media' ),
 			],
 		];
@@ -448,7 +448,7 @@ final class WSSM_GitHub_Updater {
 			);
 		}
 
-		$main_file = trailingslashit( $source ) . wp_basename( WP1275_S3_MEDIA_FILE );
+		$main_file = trailingslashit( $source ) . wp_basename( S3M_FILE );
 
 		if ( ! is_file( $main_file ) ) {
 			return $this->package_error(
@@ -522,7 +522,7 @@ final class WSSM_GitHub_Updater {
 
 		// Rollback: a move that produced no main file must not reach the
 		// destination. Remove what we created and abort.
-		if ( ! is_file( trailingslashit( $desired ) . wp_basename( WP1275_S3_MEDIA_FILE ) ) ) {
+		if ( ! is_file( trailingslashit( $desired ) . wp_basename( S3M_FILE ) ) ) {
 			$wp_filesystem->delete( $desired, true );
 
 			return $this->package_error(
@@ -621,8 +621,8 @@ final class WSSM_GitHub_Updater {
 
 		$folder = dirname( self::basename() );
 		$dir    = ( '.' === $folder || '' === $folder )
-			? untrailingslashit( defined( 'WP_PLUGIN_DIR' ) ? WP_PLUGIN_DIR : dirname( WP1275_S3_MEDIA_FILE ) )
-			: trailingslashit( defined( 'WP_PLUGIN_DIR' ) ? WP_PLUGIN_DIR : dirname( WP1275_S3_MEDIA_FILE ) ) . $folder;
+			? untrailingslashit( defined( 'WP_PLUGIN_DIR' ) ? WP_PLUGIN_DIR : dirname( S3M_FILE ) )
+			: trailingslashit( defined( 'WP_PLUGIN_DIR' ) ? WP_PLUGIN_DIR : dirname( S3M_FILE ) ) . $folder;
 
 		if ( ! is_dir( $dir ) ) {
 			return;
@@ -722,7 +722,7 @@ final class WSSM_GitHub_Updater {
 		} else {
 			// No entry under our key: report a dangling one, if any, so the
 			// badge/list mismatch is visible directly.
-			$main = wp_basename( WP1275_S3_MEDIA_FILE );
+			$main = wp_basename( S3M_FILE );
 			foreach ( $transient->response as $candidate_key => $candidate ) {
 				if ( ! is_object( $candidate ) || empty( $candidate->plugin ) ) {
 					continue;
@@ -1134,7 +1134,7 @@ final class WSSM_GitHub_Updater {
 			'redirection' => 2,
 			'headers'     => [
 				'Accept'       => 'application/vnd.github+json',
-				'User-Agent'   => 'S3 Media/' . WP1275_S3_MEDIA_VERSION,
+				'User-Agent'   => 'S3 Media/' . S3M_VERSION,
 				'Content-Type' => 'application/json',
 			],
 		];
@@ -1400,7 +1400,7 @@ final class WSSM_GitHub_Updater {
 		if ( self::$header === null ) {
 			$data = function_exists( 'get_file_data' )
 				? get_file_data(
-					WP1275_S3_MEDIA_FILE,
+					S3M_FILE,
 					[
 						'Requires at least' => 'Requires at least',
 						'Requires PHP'      => 'Requires PHP',

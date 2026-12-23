@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
 
-namespace Wp1275\S3Media;
+namespace S3Media;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
- * The background queue of 1275 S3 Media.
+ * The background queue of S3 Media.
  *
  * One row per attachment + generation + operation (unique key), so a repeated
  * request never creates a second job. A worker leases one row at a time; a
@@ -20,7 +20,7 @@ final class Queue {
 	public static function table(): string {
 		global $wpdb;
 
-		return $wpdb->prefix . 'wp1275_s3_media_jobs';
+		return $wpdb->prefix . 's3m_jobs';
 	}
 
 	public static function activate(): void {
@@ -220,7 +220,7 @@ final class Queue {
 		}
 
 		$started = microtime( true );
-		$budget  = max( 1, min( 60, (float) apply_filters( 'wp1275_s3_media_worker_budget', 20 ) ) );
+		$budget  = max( 1, min( 60, (float) apply_filters( 's3m_worker_budget', 20 ) ) );
 
 		while ( microtime( true ) - $started < $budget ) {
 			$job = self::claim();

@@ -1,7 +1,7 @@
 # S3 Media
 
-Версия: 0.1.0. Плагин WordPress: новые медиафайлы (оригинал и все размеры, которые создаёт
-WordPress) сохраняются локально и загружаются в S3 REG.RU. Публичные URL, `srcset`,
+Версия: 0.2.0. Плагин WordPress: новые медиафайлы (оригинал и все размеры, которые создаёт
+WordPress) сохраняются локально и загружаются в S3-совместимое хранилище (например, REG.RU). Публичные URL, `srcset`,
 REST `/wp/v2/media` переключаются на S3 только после полной проверки generation.
 Локальный файл в MVP не удаляется.
 
@@ -14,34 +14,26 @@ REST `/wp/v2/media` переключаются на S3 только после �
 2. Прописать в `wp-config.php` (реальные значения - только там):
 
 ```php
-define( 'WP1275_S3_MEDIA_ACCESS_KEY', 'ACCESS_KEY_ID' );
-define( 'WP1275_S3_MEDIA_SECRET_KEY', 'SECRET_ACCESS_KEY' );
+define( 'S3M_ACCESS_KEY', 'ACCESS_KEY_ID' );
+define( 'S3M_SECRET_KEY', 'SECRET_ACCESS_KEY' );
 ```
 
-Ключ нужен least-privilege: только PUT/GET/HEAD/DELETE объектов под префиксом
-`wp-media/` в bucket `s3-1275`. Публичное чтение - только у этого префикса.
+Ключ - least-privilege: только PUT/GET/HEAD/DELETE объектов под выбранным префиксом.
 
-3. «Настройки → S3 Media»: включить «Загружать новые медиафайлы в S3», нажать
-   «Проверить соединение».
+3. «Настройки → S3 Media»: заполнить endpoint, регион, bucket, префикс (все поля
+   обязательны, кроме префикса), включить «Загружать новые медиафайлы в S3».
 
-Константы и фильтры конфигурации:
-
-| Что | Константа (необязательно) | Значение по умолчанию |
-|---|---|---|
-| Endpoint | `WP1275_S3_MEDIA_ENDPOINT` | `https://s3.regru.cloud` |
-| Регион | `WP1275_S3_MEDIA_REGION` | `us-east-1` |
-| Bucket | `WP1275_S3_MEDIA_BUCKET` | `s3-1275` |
-| Префикс | `WP1275_S3_MEDIA_PREFIX` | `wp-media/` (другой префикс игнорируется) |
-
-Фильтры: `wp1275_s3_media_endpoint`, `_region`, `_bucket`, `_prefix`, `_access_key`,
-`_secret_key`, `_wait_timeout`, `_worker_budget`.
+Плагин универсальный: значения по умолчанию пустые, адрес сервиса/bucket/регион/префикс
+задаются только в настройках (или фильтрами `s3m_endpoint`, `s3m_region`, `s3m_bucket`,
+`s3m_prefix`). Секреты - константы `S3M_ACCESS_KEY`/`S3M_SECRET_KEY` или фильтры
+`s3m_access_key`/`s3m_secret_key`.
 
 ## Что происходит с новой загрузкой
 
 1. WordPress создаёт attachment и все размеры. `wp_generate_attachment_metadata`
-   регистрирует generation: `_wp1275_s3_media` (postmeta, JSON-массив) получает
+   регистрирует generation: `_s3m` (postmeta, JSON-массив) получает
    generation, список файлов и S3-ключей.
-2. Generation ставится в очередь (`wp1275_s3_media_jobs`), WP-Cron каждую минуту
+2. Generation ставится в очередь (`s3m_jobs`), WP-Cron каждую минуту
    обрабатывает очередь (один воркер, lease 5 минут, до 4 попыток с backoff).
 3. Для каждого объекта: PUT (`Content-Type` картинки, `Cache-Control: public,
    max-age=31536000, immutable`), затем HEAD-проверка: HTTP 200, размер и Content-Type
@@ -66,8 +58,8 @@ define( 'WP1275_S3_MEDIA_SECRET_KEY', 'SECRET_ACCESS_KEY' );
 
 ## Публичный API (версия 1.0)
 
-После `plugins_loaded` доступна функция `wp1275_s3_media()` (класс
-`Wp1275\S3Media\Storage`). Методы получают ID вложения и возвращают массивы; внутрь
+После `plugins_loaded` доступна функция `s3m()` (класс
+`S3Media\Storage`). Методы получают ID вложения и возвращают массивы; внутрь
 исключения не выходят.
 
 | Метод | Назначение |
@@ -84,9 +76,9 @@ define( 'WP1275_S3_MEDIA_SECRET_KEY', 'SECRET_ACCESS_KEY' );
 Snapshot: `attachment_id, status, generation, uploaded_count, total_count, remote_url,
 remote_urls_by_size, error, attempts, updated_at, api_version` (`1.0`).
 
-События: `wp1275_s3_media_registered`, `wp1275_s3_media_offload_completed`,
-`wp1275_s3_media_offload_failed`, `wp1275_s3_media_replaced`,
-`wp1275_s3_media_deleted` - каждый с `($attachment_id, $snapshot)` (у `replaced`
+События: `s3m_registered`, `s3m_offload_completed`,
+`s3m_offload_failed`, `s3m_replaced`,
+`s3m_deleted` - каждый с `($attachment_id, $snapshot)` (у `replaced`
 второй аргумент - старая generation).
 
 ## REST
@@ -123,7 +115,7 @@ wp s3-media delete <id>
 - Деактивация плагина снимает фильтры URL (сайт сразу на локальных файлах), очередь
   останавливается, таблица и meta сохраняются для следующего включения.
 - Полное удаление - `uninstall.php`: удаляет таблицу очереди и опции; postmeta
-  `_wp1275_s3_media` остаётся (это карта S3-ключей - удалите вручную, если нужно).
+  `_s3m` остаётся (это карта S3-ключей - удалите вручную, если нужно).
 
 ## Обновления
 

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace Wp1275\S3Media;
+namespace S3Media;
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
