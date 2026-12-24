@@ -22,6 +22,33 @@ final class Backfill {
 	public static function register(): void {
 		add_action( self::HOOK, array( self::class, 'auto_step' ) );
 		add_action( 'init', array( self::class, 'ensure_scheduled' ), 30 );
+		add_action( 'init', array( self::class, 'maybe_run' ), 35 );
+	}
+
+	/**
+	 * WP-Cron fallback: if the scheduled tick is overdue (cron is not running on
+	 * the site, loopback is blocked, external cron is late), run it inline. A
+	 * transient lock keeps it to one tick per minute.
+	 */
+	public static function maybe_run(): void {
+		if ( ! Config::enabled() || ! Config::is_configured() ) {
+			return;
+		}
+
+		$next = wp_next_scheduled( self::HOOK );
+
+		if ( $next && $next > time() ) {
+			return;
+		}
+
+		if ( get_transient( 's3m_backfill_lock' ) ) {
+			return;
+		}
+
+		set_transient( 's3m_backfill_lock', 1, 60 );
+		self::auto_step();
+		wp_clear_scheduled_hook( self::HOOK );
+		wp_schedule_single_event( time() + 60, self::HOOK );
 	}
 
 	public static function ensure_scheduled(): void {

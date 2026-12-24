@@ -53,6 +53,7 @@ final class Queue {
 		add_filter( 'cron_schedules', array( self::class, 'schedules' ) ); // phpcs:ignore WordPress.WP.CronInterval.ChangeDetected -- a plugin-owned schedule.
 		add_action( Config::CRON_HOOK, array( self::class, 'worker' ) );
 		add_action( 'init', array( self::class, 'ensure_scheduled' ), 20 );
+		add_action( 'init', array( self::class, 'maybe_run' ), 36 );
 	}
 
 	/**
@@ -74,6 +75,27 @@ final class Queue {
 		if ( ! wp_next_scheduled( Config::CRON_HOOK ) ) {
 			wp_schedule_event( time() + 30, Config::CRON_SCHEDULE, Config::CRON_HOOK );
 		}
+	}
+
+	public static function maybe_run(): void {
+		if ( ! Config::enabled() || ! Config::is_configured() ) {
+			return;
+		}
+
+		$next = wp_next_scheduled( Config::CRON_HOOK );
+
+		if ( $next && $next > time() ) {
+			return;
+		}
+
+		if ( get_transient( 's3m_worker_lock' ) ) {
+			return;
+		}
+
+		set_transient( 's3m_worker_lock', 1, 30 );
+		self::worker();
+		wp_clear_scheduled_hook( Config::CRON_HOOK );
+		wp_schedule_single_event( time() + 60, Config::CRON_HOOK );
 	}
 
 	public static function deactivate(): void {
