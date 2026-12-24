@@ -22,7 +22,6 @@ final class Backfill {
 	public static function register(): void {
 		add_action( self::HOOK, array( self::class, 'auto_step' ) );
 		add_action( 'init', array( self::class, 'ensure_scheduled' ), 30 );
-		add_action( 'init', array( self::class, 'maybe_run' ), 35 );
 	}
 
 	/**

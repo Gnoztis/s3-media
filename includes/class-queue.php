@@ -53,7 +53,6 @@ final class Queue {
 		add_filter( 'cron_schedules', array( self::class, 'schedules' ) ); // phpcs:ignore WordPress.WP.CronInterval.ChangeDetected -- a plugin-owned schedule.
 		add_action( Config::CRON_HOOK, array( self::class, 'worker' ) );
 		add_action( 'init', array( self::class, 'ensure_scheduled' ), 20 );
-		add_action( 'init', array( self::class, 'maybe_run' ), 36 );
 	}
 
 	/**
