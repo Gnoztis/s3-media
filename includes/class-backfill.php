@@ -164,39 +164,33 @@ final class Backfill {
 	 * @return int[]
 	 */
 	private static function candidate_ids( int $limit ): array {
-		$args = array(
-			'post_type'      => 'attachment',
-			'post_status'    => 'inherit',
-			'fields'         => 'ids',
-			'orderby'        => 'ID',
-			'order'          => 'ASC',
-			'no_found_rows'  => true,
-			'posts_per_page' => $limit > 0 ? $limit * 4 : -1,
-			'meta_query'     => array(
-				array(
-					'key'     => Config::META_KEY,
-					'compare' => 'NOT EXISTS',
-				),
-			),
-		);
+		global $wpdb;
 
-		$out = array();
+		// Same joins as stats(): post_type/status/MIME + parent is a post, no _s3m meta yet.
+		// A direct query: the WP_Query variant returned no rows for this data set.
+		$max = $limit > 0 ? $limit : 100000;
 
-		foreach ( get_posts( $args ) as $id ) {
-			$id     = (int) $id;
-			$parent = (int) wp_get_post_parent_id( $id );
+		$ids = $wpdb->get_col( $wpdb->prepare(
+			"SELECT p.ID FROM {$wpdb->posts} p
+			 INNER JOIN {$wpdb->posts} parent ON parent.ID = p.post_parent AND parent.post_type = %s
+			 WHERE p.post_type='attachment' AND p.post_status='inherit' AND p.post_mime_type LIKE %s
+			 AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} m WHERE m.post_id = p.ID AND m.meta_key = %s )
+			 ORDER BY p.ID ASC LIMIT %d",
+			'post',
+			'image/%',
+			Config::META_KEY,
+			$max
+		) );
 
-			// post_mime_type in WP_Query is an exact match: 'image' matches nothing.
-			// Filter the image MIME here, after an unfiltered ID query.
-			if ( $parent > 0 && 'post' === get_post_type( $parent ) && str_starts_with( (string) get_post_mime_type( $id ), 'image/' ) ) {
-				$out[] = $id;
-			}
+		return array_map( 'intval', is_array( $ids ) ? $ids : array() );
+	}
 
-			if ( $limit > 0 && count( $out ) >= $limit ) {
-				break;
-			}
-		}
-
-		return $out;
+	/**
+	 * What candidate_ids() sees right now (for the Diagnostics tab).
+	 *
+	 * @return array<int,int>
+	 */
+	public static function sample(): array {
+		return array_slice( self::candidate_ids( 5 ), 0, 5 );
 	}
 }

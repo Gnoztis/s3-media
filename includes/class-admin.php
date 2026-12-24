@@ -178,7 +178,7 @@ final class Admin {
 			'plugin'         => array( 'version' => S3M_VERSION, 'api' => Config::API_VERSION, 'php' => PHP_VERSION, 'wp' => get_bloginfo( 'version' ) ),
 			'config'         => array( 'enabled' => Config::enabled(), 'configured' => Config::is_configured(), 'endpoint' => Config::endpoint(), 'region' => Config::region(), 'bucket' => Config::bucket(), 'prefix' => Config::prefix(), 'public_base' => Config::public_base(), 'use_local' => Config::use_local(), 'delete_local' => Config::delete_local(), 'wait_timeout' => Config::wait_timeout() ),
 			'cron'           => array( 'now' => time(), 'backfill_next' => wp_next_scheduled( 's3m_backfill_tick' ), 'worker_next' => wp_next_scheduled( 's3m_worker' ), 'backfill_last' => get_option( 's3m_backfill_last', null ), 'worker_last' => get_option( 's3m_worker_last', null ), 'events' => $cron_events, 'doing_cron' => '1' === get_transient( 'doing_cron' ) ),
-			'backfill'       => array( 'stats' => Backfill::stats(), 'per_tick' => (int) apply_filters( 's3m_backfill_per_tick', 20 ), 'last' => get_option( 's3m_backfill_last', null ) ),
+			'backfill'       => array( 'stats' => Backfill::stats(), 'per_tick' => (int) apply_filters( 's3m_backfill_per_tick', 20 ), 'last' => get_option( 's3m_backfill_last', null ), 'candidate_sample' => Backfill::sample() ),
 			'queue'          => array( 'counts' => Queue::counts(), 'recent' => is_array( $rows ) ? $rows : array() ),
 			'settings_option_exists' => false !== get_option( 's3m_settings', false ),
 		);
