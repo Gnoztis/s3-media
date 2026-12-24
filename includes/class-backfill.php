@@ -138,7 +138,6 @@ final class Backfill {
 		$args = array(
 			'post_type'      => 'attachment',
 			'post_status'    => 'inherit',
-			'post_mime_type' => 'image',
 			'fields'         => 'ids',
 			'orderby'        => 'ID',
 			'order'          => 'ASC',
@@ -158,7 +157,9 @@ final class Backfill {
 			$id     = (int) $id;
 			$parent = (int) wp_get_post_parent_id( $id );
 
-			if ( $parent > 0 && 'post' === get_post_type( $parent ) ) {
+			// post_mime_type in WP_Query is an exact match: 'image' matches nothing.
+			// Filter the image MIME here, after an unfiltered ID query.
+			if ( $parent > 0 && 'post' === get_post_type( $parent ) && str_starts_with( (string) get_post_mime_type( $id ), 'image/' ) ) {
 				$out[] = $id;
 			}
 
