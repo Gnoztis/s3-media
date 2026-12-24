@@ -222,6 +222,8 @@ final class Queue {
 		$started = microtime( true );
 		$budget  = max( 1, min( 60, (float) apply_filters( 's3m_worker_budget', 20 ) ) );
 
+		update_option( 's3m_worker_last', time(), false );
+
 		while ( microtime( true ) - $started < $budget ) {
 			$job = self::claim();
 

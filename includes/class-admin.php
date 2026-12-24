@@ -16,6 +16,7 @@ final class Admin {
 	public static function register(): void {
 		add_action( 'admin_menu', array( self::class, 'menu' ) );
 		add_action( 'admin_post_s3m_test', array( self::class, 'handle_test' ) );
+		add_action( 'admin_post_s3m_diag', array( self::class, 'handle_diag' ) );
 		add_action( 'rest_api_init', array( self::class, 'routes' ) );
 	}
 
@@ -35,7 +36,7 @@ final class Admin {
 		}
 
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( (string) $_GET['tab'] ) ) : 'status'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
-		if ( ! in_array( $tab, array( 'status', 'migration' ), true ) ) {
+		if ( ! in_array( $tab, array( 'status', 'migration', 'diag' ), true ) ) {
 			$tab = 'status';
 		}
 
@@ -75,6 +76,7 @@ final class Admin {
 			<nav class="nav-tab-wrapper">
 				<a class="nav-tab <?php echo 'status' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( $base . '&tab=status' ); ?>"><?php echo esc_html__( 'Статус', 's3-media' ); ?></a>
 				<a class="nav-tab <?php echo 'migration' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( $base . '&tab=migration' ); ?>"><?php echo esc_html__( 'Миграция изображений', 's3-media' ); ?></a>
+				<a class="nav-tab <?php echo 'diag' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( $base . '&tab=diag' ); ?>"><?php echo esc_html__( 'Диагностика', 's3-media' ); ?></a>
 			</nav>
 
 			<?php if ( is_array( $notice ) ) : ?>
@@ -117,7 +119,7 @@ final class Admin {
 					<p class="description"><?php echo esc_html__( 'Очередь обрабатывает WP-Cron раз в минуту: до 20 секунд за тик, до 4 попыток с backoff. Статус вложения - wp s3-media status <id>. После подтверждённой загрузки локальные файлы удаляются; S3M_DELETE_LOCAL=false оставляет их.', 's3-media' ); ?></p>
 					<p class="description"><?php echo esc_html( sprintf( 'Миграция: следующий тик %s, очередь: следующий тик %s.', wp_next_scheduled( 's3m_backfill_tick' ) ? wp_date( 'Y-m-d H:i:s', (int) wp_next_scheduled( 's3m_backfill_tick' ) ) : 'не запланирован', wp_next_scheduled( 's3m_worker' ) ? wp_date( 'Y-m-d H:i:s', (int) wp_next_scheduled( 's3m_worker' ) ) : 'не запланирован' ) ); ?></p>
 				</div>
-			<?php else : ?>
+			<?php elseif ( 'migration' === $tab ) : ?>
 				<div class="s3m-card">
 					<h2><?php echo esc_html__( 'Миграция существующих изображений', 's3-media' ); ?></h2>
 					<div class="s3m-stats">
@@ -127,9 +129,64 @@ final class Admin {
 					</div>
 					<p><?php echo esc_html__( 'Миграция идёт сама: WP-Cron раз в минуту регистрирует до 20 кандидатов и ставит загрузку в очередь; очередь загружает и проверяет объекты, после подтверждения локальные файлы удаляются. Берутся только изображения, прикреплённые к записям (post): обложки и картинки из записей. Страницы, другие типы записей и неприкреплённые файлы не трогаются. Префикс в S3 виртуальный - появится с первым объектом.', 's3-media' ); ?></p>
 				</div>
+			<?php else : ?>
+				<div class="s3m-card">
+					<h2><?php echo esc_html__( 'Диагностика', 's3-media' ); ?></h2>
+					<p><?php echo esc_html__( 'Машиночитаемый отчёт: конфигурация, cron, последние запуски, очередь и последние задания. Кнопка формирует JSON; он показывается ниже и не сохраняется навсегда.', 's3-media' ); ?></p>
+					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+						<input type="hidden" name="action" value="s3m_diag" />
+						<?php wp_nonce_field( 's3m_diag' ); ?>
+						<?php submit_button( __( 'Сформировать диагностику', 's3-media' ), 'primary', 'submit', false ); ?>
+					</form>
+					<?php $diag = get_transient( 's3m_diag_result' ); if ( is_string( $diag ) && '' !== $diag ) : delete_transient( 's3m_diag_result' ); ?>
+						<h3><?php echo esc_html__( 'Отчёт (JSON)', 's3-media' ); ?></h3>
+						<textarea class="large-text code" rows="28" readonly onclick="this.select()"><?php echo esc_textarea( $diag ); ?></textarea>
+					<?php endif; ?>
+				</div>
 			<?php endif; ?>
 		</div>
 		<?php
+	}
+
+	/** Diagnostic JSON: config, cron state, last runs, queue and recent jobs. */
+	public static function handle_diag(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Недостаточно прав.', 's3-media' ), '', array( 'response' => 403 ) );
+		}
+
+		check_admin_referer( 's3m_diag' );
+
+		global $wpdb;
+
+		$cron  = _get_cron_array();
+		$jobs  = array();
+		$cron_events = array();
+
+		foreach ( (array) $cron as $timestamp => $hooks ) {
+			foreach ( array( 's3m_worker', 's3m_backfill_tick' ) as $hook ) {
+				if ( isset( $hooks[ $hook ] ) ) {
+					$cron_events[] = array( 'hook' => $hook, 'timestamp' => (int) $timestamp, 'date' => wp_date( 'Y-m-d H:i:s', (int) $timestamp ) );
+				}
+			}
+		}
+
+		$table = Queue::table();
+		$rows  = $wpdb->get_results( "SELECT id, attachment_id, generation, operation, status, attempts, next_at, lease_until, last_error, updated_at FROM {$table} ORDER BY id DESC LIMIT 20", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- table from $wpdb->prefix.
+
+		$diag = array(
+			'generated_at'   => wp_date( 'c' ),
+			'plugin'         => array( 'version' => S3M_VERSION, 'api' => Config::API_VERSION, 'php' => PHP_VERSION, 'wp' => get_bloginfo( 'version' ) ),
+			'config'         => array( 'enabled' => Config::enabled(), 'configured' => Config::is_configured(), 'endpoint' => Config::endpoint(), 'region' => Config::region(), 'bucket' => Config::bucket(), 'prefix' => Config::prefix(), 'public_base' => Config::public_base(), 'use_local' => Config::use_local(), 'delete_local' => Config::delete_local(), 'wait_timeout' => Config::wait_timeout() ),
+			'cron'           => array( 'now' => time(), 'backfill_next' => wp_next_scheduled( 's3m_backfill_tick' ), 'worker_next' => wp_next_scheduled( 's3m_worker' ), 'backfill_last' => get_option( 's3m_backfill_last', null ), 'worker_last' => get_option( 's3m_worker_last', null ), 'events' => $cron_events, 'doing_cron' => '1' === get_transient( 'doing_cron' ) ),
+			'backfill'       => array( 'stats' => Backfill::stats(), 'per_tick' => (int) apply_filters( 's3m_backfill_per_tick', 20 ), 'last' => get_option( 's3m_backfill_last', null ) ),
+			'queue'          => array( 'counts' => Queue::counts(), 'recent' => is_array( $rows ) ? $rows : array() ),
+			'settings_option_exists' => false !== get_option( 's3m_settings', false ),
+		);
+
+		set_transient( 's3m_diag_result', (string) wp_json_encode( $diag, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ), 300 );
+
+		wp_safe_redirect( admin_url( 'options-general.php?page=' . self::PAGE . '&tab=diag' ) );
+		exit;
 	}
 
 	public static function handle_test(): void {

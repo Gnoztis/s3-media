@@ -41,7 +41,9 @@ final class Backfill {
 
 		$limit = max( 1, min( 100, (int) apply_filters( 's3m_backfill_per_tick', 20 ) ) );
 
-		self::apply( $limit );
+		$r = self::apply( $limit );
+
+		update_option( 's3m_backfill_last', array( 'time' => time(), 'limit' => $limit, 'queued' => (int) $r['queued'], 'left' => (int) $r['left'] ), false );
 	}
 
 	/**
