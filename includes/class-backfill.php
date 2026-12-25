@@ -82,20 +82,16 @@ final class Backfill {
 
 		$total = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$wpdb->posts} p INNER JOIN {$wpdb->posts} parent ON parent.ID = p.post_parent AND parent.post_type = %s
-				 WHERE p.post_type='attachment' AND p.post_status='inherit' AND p.post_mime_type LIKE %s",
-				'post',
-				'image/%'
+				"SELECT COUNT(*) FROM {$wpdb->posts} p WHERE p.post_type='attachment' AND p.post_status='inherit' AND p.post_mime_type LIKE %s",
+								'image/%'
 			)
 		);
 
 		$registered = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(DISTINCT p.ID) FROM {$wpdb->posts} p INNER JOIN {$wpdb->posts} parent ON parent.ID = p.post_parent AND parent.post_type = %s
-				 INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
+				"SELECT COUNT(DISTINCT p.ID) FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
 				 WHERE p.post_type='attachment' AND p.post_status='inherit' AND p.post_mime_type LIKE %s",
-				'post',
-				Config::META_KEY,
+								Config::META_KEY,
 				'image/%'
 			)
 		);
@@ -103,12 +99,10 @@ final class Backfill {
 		$not_uploaded = (int) $wpdb->get_var(
 			$wpdb->prepare(
 				"SELECT COUNT(*) FROM {$wpdb->posts} p
-				 INNER JOIN {$wpdb->posts} parent ON parent.ID = p.post_parent AND parent.post_type = %s
 				 LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
 				 WHERE p.post_type='attachment' AND p.post_status='inherit' AND p.post_mime_type LIKE %s
 				 AND ( m.meta_id IS NULL OR m.meta_value NOT LIKE %s AND m.meta_value NOT LIKE %s )",
-				'post',
-				Config::META_KEY,
+								Config::META_KEY,
 				'image/%',
 				'%"status";s:8:"uploaded";%', '%"status";s:7:"missing";%'
 			)
@@ -193,13 +187,11 @@ final class Backfill {
 		// (local_only, queued, failed - e.g. a lost queue job). Same joins as stats().
 		$ids = $wpdb->get_col( $wpdb->prepare(
 			"SELECT p.ID FROM {$wpdb->posts} p
-			 INNER JOIN {$wpdb->posts} parent ON parent.ID = p.post_parent AND parent.post_type = %s
 			 LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
 			 WHERE p.post_type='attachment' AND p.post_status='inherit' AND p.post_mime_type LIKE %s
 			 AND ( m.meta_id IS NULL OR m.meta_value NOT LIKE %s AND m.meta_value NOT LIKE %s )
 			 ORDER BY p.ID ASC LIMIT %d",
-			'post',
-			Config::META_KEY,
+						Config::META_KEY,
 			'image/%',
 			'%"status";s:8:"uploaded";%', '%"status";s:7:"missing";%',
 			$max

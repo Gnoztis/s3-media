@@ -47,14 +47,46 @@ final class Avatars {
 
 		if ( ! empty( $args['srcset'] ) && is_string( $args['srcset'] ) && function_exists( 's3m_storage' ) ) {
 			$args['srcset'] = preg_replace_callback( '#https?://[^\s,]+#', static function ( array $mm ) use ( $id_or_email ): string {
-				return self::filter_avatar_url( $mm[0], null, array() );
+				return self::filter_avatar_url( $mm[0], $id_or_email, array() );
 			}, $args['srcset'] );
 		}
 
 		return $args;
 	}
 
-	/**
+		/**
+	 * Any avatar URL that points into uploads (default avatar, avatar.jpg.webp
+	 * sidecar, etc.): serve it from S3 via the generic Files mapping / offload.
+	 */
+	public static function map_local_upload( string $url ): string {
+		if ( '' === $url ) {
+			return '';
+		}
+
+		$up   = wp_get_upload_dir();
+		$base = trailingslashit( (string) ( $up['baseurl'] ?? '' ) );
+		$dir  = trailingslashit( (string) ( $up['basedir'] ?? '' ) );
+
+		if ( '' === $base || 0 !== strpos( $url, $base ) ) {
+			return '';
+		}
+
+		$path = $dir . ltrim( substr( $url, strlen( $base ) ), '/' );
+		$u    = Files::url( $path );
+
+		if ( '' !== $u ) {
+			return $u;
+		}
+
+		if ( is_file( $path ) ) {
+			$r = Files::offload_file( $path );
+			return (string) ( $r['url'] ?? '' );
+		}
+
+		return '';
+	}
+
+/**
 	 * Clearfy keeps its own avatar URL in user meta (clearfy_local_avatar_url).
 	 * When that URL is still the local uploads URL, map it to the S3 URL of the
 	 * same attachment (the avatar files are already offloaded).
