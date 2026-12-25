@@ -106,11 +106,11 @@ final class Backfill {
 				 INNER JOIN {$wpdb->posts} parent ON parent.ID = p.post_parent AND parent.post_type = %s
 				 LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
 				 WHERE p.post_type='attachment' AND p.post_status='inherit' AND p.post_mime_type LIKE %s
-				 AND ( m.meta_id IS NULL OR m.meta_value NOT LIKE %s )",
+				 AND ( m.meta_id IS NULL OR m.meta_value NOT LIKE %s AND m.meta_value NOT LIKE %s )",
 				'post',
 				Config::META_KEY,
 				'image/%',
-				'%"status";s:8:"uploaded";%'
+				'%"status";s:8:"uploaded";%', '%"status";s:7:"missing";%'
 			)
 		);
 
@@ -196,12 +196,12 @@ final class Backfill {
 			 INNER JOIN {$wpdb->posts} parent ON parent.ID = p.post_parent AND parent.post_type = %s
 			 LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
 			 WHERE p.post_type='attachment' AND p.post_status='inherit' AND p.post_mime_type LIKE %s
-			 AND ( m.meta_id IS NULL OR m.meta_value NOT LIKE %s )
+			 AND ( m.meta_id IS NULL OR m.meta_value NOT LIKE %s AND m.meta_value NOT LIKE %s )
 			 ORDER BY p.ID ASC LIMIT %d",
 			'post',
 			Config::META_KEY,
 			'image/%',
-			'%"status";s:8:"uploaded";%',
+			'%"status";s:8:"uploaded";%', '%"status";s:7:"missing";%',
 			$max
 		) );
 

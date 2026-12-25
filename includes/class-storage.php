@@ -41,7 +41,7 @@ final class Storage {
 		if ( array() === $objects ) {
 			$meta = array(
 				'schema_version' => Config::SCHEMA,
-				'status'         => 'local_only',
+				'status'         => 'missing',
 				'generations'    => array(),
 				'last_error'     => 'no image files found for this attachment',
 				'updated_at'     => time(),
@@ -521,6 +521,26 @@ final class Storage {
 			do_action( 's3m_offload_failed', $attachment_id, $this->snapshot( $attachment_id ) );
 
 			return array( 'ok' => false, 'retry' => true, 'error' => $error );
+		}
+
+		$all_missing = true;
+		foreach ( (array) $record['objects'] as $object ) {
+			if ( empty( $object['missing'] ) ) {
+				$all_missing = false;
+				break;
+			}
+		}
+
+		if ( $all_missing ) {
+			// No local file of the generation exists anymore: nothing can be uploaded.
+			// Terminal state, so the automatic backfill stops selecting it.
+			$meta['generations'][ $generation ]['status']     = 'missing';
+			$meta['generations'][ $generation ]['last_error'] = 'local files are missing';
+			$meta['status']     = 'missing';
+			$meta['last_error'] = 'local files are missing';
+			$this->save_meta( $attachment_id, $meta );
+
+			return array( 'ok' => true, 'retry' => false, 'error' => '' );
 		}
 
 		if ( ! $this->generation_complete( $record ) ) {
