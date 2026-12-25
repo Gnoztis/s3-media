@@ -24,6 +24,63 @@ final class Avatars {
 		add_action( 'updated_user_meta', array( self::class, 'on_user_meta' ), 10, 4 );
 		add_action( 'added_user_meta', array( self::class, 'on_user_meta' ), 10, 4 );
 		add_action( 'init', array( self::class, 'migrate_existing' ), 50 );
+		add_filter( 'get_avatar_url', array( self::class, 'filter_avatar_url' ), 99, 3 );
+	}
+
+	/**
+	 * Clearfy keeps its own avatar URL in user meta (clearfy_local_avatar_url).
+	 * When that URL is still the local uploads URL, map it to the S3 URL of the
+	 * same attachment (the avatar files are already offloaded).
+	 *
+	 * @param string $url         Avatar URL.
+	 * @param mixed  $id_or_email User id, email, WP_User or WP_Post.
+	 * @param array  $args        Args.
+	 * @return string
+	 */
+	public static function filter_avatar_url( $url, $id_or_email = null, $args = array() ): string {
+		if ( ! is_string( $url ) || '' === $url || ! self::enabled() ) {
+			return (string) $url;
+		}
+
+		$uid = 0;
+
+		if ( is_numeric( $id_or_email ) ) {
+			$uid = (int) $id_or_email;
+		} elseif ( $id_or_email instanceof \WP_User ) {
+			$uid = (int) $id_or_email->ID;
+		} elseif ( $id_or_email instanceof \WP_Post ) {
+			$uid = (int) $id_or_email->post_author;
+		} elseif ( is_string( $id_or_email ) && '' !== $id_or_email ) {
+			$u = get_user_by( 'email', $id_or_email );
+			if ( $u instanceof \WP_User ) {
+				$uid = (int) $u->ID;
+			} else {
+				$u = get_user_by( 'login', $id_or_email );
+				if ( $u instanceof \WP_User ) {
+					$uid = (int) $u->ID;
+				}
+			}
+		}
+
+		if ( $uid <= 0 || 0 === strpos( $url, 'data:' ) ) {
+			return $url;
+		}
+
+		$att = (int) get_user_meta( $uid, 'clearfy_local_avatar_id', true );
+
+		if ( $att <= 0 ) {
+			return $url;
+		}
+
+		$storage = Plugin::instance()->storage();
+
+		if ( null === $storage ) {
+			return $url;
+		}
+
+		$mapped = $storage->map_url( $att, $url );
+
+		return '' !== $mapped ? $mapped : $url;
 	}
 
 	/**
