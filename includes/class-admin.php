@@ -89,15 +89,10 @@ final class Admin {
 				<div class="s3m-card">
 					<h2><?php echo esc_html__( 'Миграция существующих изображений', 's3-media' ); ?></h2>
 					<div class="s3m-stats">
-						<div class="s3m-stat"><b><?php echo (int) $stats['total']; ?></b><span><?php echo esc_html__( 'изображений записей', 's3-media' ); ?></span></div>
-						<div class="s3m-stat"><b><?php echo (int) $stats['registered']; ?></b><span><?php echo esc_html__( 'зарегистрировано', 's3-media' ); ?></span></div>
-						<div class="s3m-stat"><b><?php echo (int) $stats['candidates']; ?></b><span><?php echo esc_html__( 'кандидатов', 's3-media' ); ?></span></div>
-					</div>
-				</div>
-			<div class="s3m-stats">
 						<div class="s3m-stat"><b><?php echo (int) $stats['registered']; ?></b><span><?php echo esc_html__( 'Из галереи', 's3-media' ); ?></span></div>
 						<div class="s3m-stat"><b><?php echo (int) get_option( 's3m_filescan_done', 0 ); ?></b><span><?php echo esc_html__( 'Сканирование', 's3-media' ); ?></span></div>
 					</div>
+				</div>
 			<?php elseif ( 'integrations' === $tab ) : ?>
 				<div class="s3m-card">
 					<h2><?php echo esc_html__( 'Статус интеграций', 's3-media' ); ?></h2>
