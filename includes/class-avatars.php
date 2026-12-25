@@ -80,7 +80,19 @@ final class Avatars {
 
 		$mapped = $storage->map_url( $att, $url );
 
-		return '' !== $mapped ? $mapped : $url;
+		if ( is_string( $mapped ) && $mapped !== $url && false === strpos( $mapped, '/wp-content/uploads/' ) ) {
+			return $mapped;
+		}
+
+		// The requested size may not exist in S3 (only the thumbnail was uploaded):
+		// fall back to the S3 thumbnail instead of a dead local URL.
+		$thumb = $storage->get_remote_url( $att, 'thumbnail' );
+
+		if ( is_string( $thumb ) && '' !== $thumb ) {
+			return $thumb;
+		}
+
+		return $url;
 	}
 
 	/**
