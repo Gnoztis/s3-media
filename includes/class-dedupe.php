@@ -144,7 +144,7 @@ final class Dedupe {
 	 * @param mixed $storage Storage service.
 	 */
 	private static function canonical_for( string $file, int $current, $storage ): int {
-		if ( '' !== (string) $storage->get_remote_url( $current, 'full' ) ) {
+		if ( '' !== (string) $storage->get_remote_url( $current, 'full' ) || '' !== (string) $storage->get_remote_url( $current, 'thumbnail' ) ) {
 			return 0;
 		}
 
@@ -156,6 +156,10 @@ final class Dedupe {
 			$u = (string) $storage->get_remote_url( (int) $id, 'full' );
 
 			if ( '' !== $u ) {
+				return (int) $id;
+			}
+
+			if ( '' !== (string) $storage->get_remote_url( (int) $id, 'thumbnail' ) ) {
 				return (int) $id;
 			}
 		}
