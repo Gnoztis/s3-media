@@ -196,6 +196,33 @@ final class Admin {
 		exit;
 	}
 
+	/**
+	 * First attachments still local (meta present, status not uploaded / not missing).
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	public static function local_sample(): array {
+		global $wpdb;
+
+		$ids = $wpdb->get_col( $wpdb->prepare(
+			"SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
+			 WHERE p.post_type='attachment' AND p.post_status='inherit' AND m.meta_value NOT LIKE %s AND m.meta_value NOT LIKE %s ORDER BY p.ID ASC LIMIT 10",
+			Config::META_KEY,
+			'%"status";s:8:"uploaded";%',
+			'%"status";s:7:"missing";%'
+		) );
+
+		$out = array();
+		$storage = Plugin::instance()->storage();
+
+		foreach ( (array) $ids as $id ) {
+			$snap = null === $storage ? array() : $storage->status( (int) $id );
+			$out[] = array( 'id' => (int) $id, 'status' => (string) ( $snap['status'] ?? '' ), 'error' => (string) ( $snap['error'] ?? '' ), 'generation' => (string) ( $snap['generation'] ?? '' ), 'uploaded' => (int) ( $snap['uploaded_count'] ?? 0 ), 'total' => (int) ( $snap['total_count'] ?? 0 ), 'attempts' => (int) ( $snap['attempts'] ?? 0 ) );
+		}
+
+		return $out;
+	}
+
 	public static function handle_test(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Недостаточно прав.', 's3-media' ), '', array( 'response' => 403 ) );
