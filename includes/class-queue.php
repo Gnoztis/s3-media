@@ -110,8 +110,9 @@ final class Queue {
 		$now = time();
 
 		$wpdb->query( $wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- the table name is built from $wpdb->prefix.
-			'INSERT IGNORE INTO ' . self::table() . ' (attachment_id,generation,operation,status,attempts,next_at,lease_until,created_at,updated_at)
-			 VALUES (%d,%s,%s,%s,0,%d,0,%d,%d)',
+			'INSERT INTO ' . self::table() . ' (attachment_id,generation,operation,status,attempts,next_at,lease_until,created_at,updated_at)
+			 VALUES (%d,%s,%s,%s,0,%d,0,%d,%d)
+			 ON DUPLICATE KEY UPDATE status=IF(status=\'running\',status,\'queued\'), attempts=IF(status=\'running\',attempts,0), next_at=IF(status=\'running\',next_at,VALUES(next_at)), lease_until=IF(status=\'running\',lease_until,0), last_error=IF(status=\'running\',last_error,\'\'), updated_at=VALUES(updated_at)',
 			$attachment_id,
 			$generation,
 			$operation,

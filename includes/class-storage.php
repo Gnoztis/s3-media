@@ -463,8 +463,11 @@ final class Storage {
 			$bytes = (int) ( $object['bytes'] ?? 0 );
 
 			if ( ! is_readable( $file ) ) {
-				$error = 'local file missing: ' . basename( $file );
-				break;
+				// The file is gone locally (e.g. removed earlier) - skip this size
+				// instead of failing the whole generation forever.
+				$meta['generations'][ $generation ]['objects'][ $index ]['missing'] = true;
+				$this->save_meta( $attachment_id, $meta );
+				continue;
 			}
 
 			if ( (int) filesize( $file ) !== $bytes ) {
@@ -844,13 +847,19 @@ final class Storage {
 			return false;
 		}
 
+		$checked = 0;
+
 		foreach ( $objects as $object ) {
+			if ( ! empty( $object['missing'] ) ) {
+				continue;
+			}
+			$checked++;
 			if ( empty( $object['uploaded'] ) ) {
 				return false;
 			}
 		}
 
-		return true;
+		return $checked > 0;
 	}
 
 	private function peek_generation(): string {
