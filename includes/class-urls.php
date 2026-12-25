@@ -28,7 +28,20 @@ final class Urls {
 	private static function map( int $attachment_id, string $url ): string {
 		$storage = Plugin::instance()->storage();
 
-		return null === $storage ? $url : $storage->map_url( $attachment_id, $url );
+		if ( null === $storage ) {
+			return $url;
+		}
+
+		$mapped = $storage->map_url( $attachment_id, $url );
+
+		if ( $mapped !== $url ) {
+			return $mapped;
+		}
+
+		// Full object may be missing (old duplicate conversion): serve the uploaded thumbnail.
+		$thumb = $storage->get_remote_url( $attachment_id, 'thumbnail' );
+
+		return is_string( $thumb ) && '' !== $thumb ? $thumb : $url;
 	}
 
 	/**
