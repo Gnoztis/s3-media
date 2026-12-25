@@ -1,0 +1,111 @@
+<?php
+declare(strict_types=1);
+
+namespace S3Media;
+
+if ( ! defined( 'ABSPATH' ) ) { exit; }
+
+/**
+ * Safe deduplication of attachment records sharing the same uploads file.
+ *
+ * Repeated WebP conversions used to create several attachments for one file
+ * (e.g. cropped-radar.webp had 10+ IDs). We never delete the duplicate records
+ * and never touch content: references (Clearfy local avatar id, featured image
+ * _thumbnail_id) are rewritten to the canonical attachment - the one which has
+ * a verified uploaded full-size S3 object. Old URLs keep working via Redirects.
+ */
+final class Dedupe {
+
+	public static function register(): void {
+		add_action( 's3m_backfill_tick', array( self::class, 'tick' ), 40 );
+	}
+
+	public static function tick(): void {
+		if ( ! Config::enabled() || ! Config::is_configured() ) {
+			return;
+		}
+
+		$storage = Plugin::instance()->storage();
+
+		if ( null === $storage ) {
+			return;
+		}
+
+		global $wpdb;
+
+		// Clearfy per-user avatar ids pointing to a duplicate attachment.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT um.user_id, um.meta_value AS att FROM {$wpdb->usermeta} um WHERE um.meta_key = %s LIMIT 200", 'clearfy_local_avatar_id' ) );
+
+		foreach ( (array) $rows as $row ) {
+			$att = (int) $row['att'];
+
+			if ( $att <= 0 ) {
+				continue;
+			}
+
+			$file = (string) get_post_meta( $att, '_wp_attached_file', true );
+
+			if ( '' === $file ) {
+				continue;
+			}
+
+			$canonical = self::canonical_for( $file, $att, $storage );
+
+			if ( $canonical > 0 && $canonical !== $att ) {
+				update_user_meta( (int) $row['user_id'], 'clearfy_local_avatar_id', $canonical );
+				do_action( 's3m_dedupe_repointed', 'avatar', (int) $row['user_id'], $att, $canonical );
+			}
+		}
+
+		// Featured images (_thumbnail_id) pointing to a duplicate attachment.
+		$thumbs = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = '_thumbnail_id' AND meta_value REGEXP '^[0-9]+$' LIMIT 300" ) );
+
+		foreach ( (array) $thumbs as $th ) {
+			$att = (int) $th->meta_value;
+
+			if ( $att <= 0 ) {
+				continue;
+			}
+
+			$file = (string) get_post_meta( $att, '_wp_attached_file', true );
+
+			if ( '' === $file ) {
+				continue;
+			}
+
+			$canonical = self::canonical_for( $file, $att, $storage );
+
+			if ( $canonical > 0 && $canonical !== $att ) {
+				update_post_meta( (int) $th->post_id, '_thumbnail_id', $canonical );
+				do_action( 's3m_dedupe_repointed', 'thumbnail', (int) $th->post_id, $att, $canonical );
+			}
+		}
+	}
+
+	/**
+	 * Canonical attachment for the same uploads path: the one with a verified
+	 * uploaded full-size object. Returns 0 when the current one is already good
+	 * or no candidate exists.
+	 *
+	 * @param mixed $storage Storage service.
+	 */
+	private static function canonical_for( string $file, int $current, $storage ): int {
+		if ( '' !== (string) $storage->get_remote_url( $current, 'full' ) ) {
+			return 0;
+		}
+
+		global $wpdb;
+
+		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_wp_attached_file' AND meta_value = %s AND post_id <> %d ORDER BY post_id ASC LIMIT 30", $file, $current ) );
+
+		foreach ( (array) $ids as $id ) {
+			$u = (string) $storage->get_remote_url( (int) $id, 'full' );
+
+			if ( '' !== $u ) {
+				return (int) $id;
+			}
+		}
+
+		return 0;
+	}
+}
