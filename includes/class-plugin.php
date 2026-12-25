@@ -35,6 +35,7 @@ final class Plugin {
 		Avatars::register();
 		Experts::register();
 		Redirects::register();
+		Repair::register();
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			\WP_CLI::add_command( 's3-media', Cli::class );
