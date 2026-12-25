@@ -32,6 +32,7 @@ final class Plugin {
 		Urls::register();
 		Admin::register();
 		Media_Library::register();
+		Avatars::register();
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			\WP_CLI::add_command( 's3-media', Cli::class );

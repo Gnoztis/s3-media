@@ -36,7 +36,7 @@ final class Admin {
 		}
 
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( (string) $_GET['tab'] ) ) : 'status'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
-		if ( ! in_array( $tab, array( 'status', 'migration', 'diag' ), true ) ) {
+		if ( ! in_array( $tab, array( 'status', 'integrations', 'diag' ), true ) ) {
 			$tab = 'status';
 		}
 
@@ -52,18 +52,11 @@ final class Admin {
 		<div class="wrap s3m-wrap">
 			<h1>S3 Media</h1>
 			<p class="s3m-lead"><?php echo esc_html__( 'Настройки - константами в wp-config.php. Документация - README.md репозитория плагина.', 's3-media' ); ?></p>
-
 			<style>
 			.s3m-wrap .nav-tab-wrapper{margin-bottom:18px}
 			.s3m-card{background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:20px 24px;margin:0 0 18px;max-width:980px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 			.s3m-card h2{margin:0 0 14px;font-size:16px}
-			.s3m-grid{display:grid;grid-template-columns:minmax(180px,240px) 1fr;gap:8px 18px;margin:0}
-			.s3m-grid dt{font-weight:600;color:#50575e}
-			.s3m-grid dd{margin:0}
 			.s3m-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px}
-			.s3m-actions form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}
-			.s3m-actions .button{margin:0}
-			.s3m-actions input[type=number]{width:80px}
 			.s3m-stats{display:flex;gap:14px;flex-wrap:wrap;margin:4px 0 14px}
 			.s3m-stat{flex:1 1 150px;background:#f6f7f7;border:1px solid #dcdcde;border-radius:8px;padding:12px 16px}
 			.s3m-stat b{display:block;font-size:24px;line-height:1.2}
@@ -71,11 +64,12 @@ final class Admin {
 			.s3m-badge{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;font-weight:600}
 			.s3m-badge.on{background:#e7f6e9;color:#007017}
 			.s3m-badge.off{background:#fcf0e3;color:#8a4b00}
+			.s3m-integrations td,.s3m-integrations th{padding:10px 8px}
 			</style>
 
 			<nav class="nav-tab-wrapper">
 				<a class="nav-tab <?php echo 'status' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( $base . '&tab=status' ); ?>"><?php echo esc_html__( 'Статус', 's3-media' ); ?></a>
-				<a class="nav-tab <?php echo 'migration' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( $base . '&tab=migration' ); ?>"><?php echo esc_html__( 'Миграция изображений', 's3-media' ); ?></a>
+				<a class="nav-tab <?php echo 'integrations' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( $base . '&tab=integrations' ); ?>"><?php echo esc_html__( 'Интеграции', 's3-media' ); ?></a>
 				<a class="nav-tab <?php echo 'diag' === $tab ? 'nav-tab-active' : ''; ?>" href="<?php echo esc_url( $base . '&tab=diag' ); ?>"><?php echo esc_html__( 'Диагностика', 's3-media' ); ?></a>
 			</nav>
 
@@ -85,137 +79,121 @@ final class Admin {
 
 			<?php if ( 'status' === $tab ) : ?>
 				<div class="s3m-card">
-					<h2><?php echo esc_html__( 'Подключение', 's3-media' ); ?></h2>
-					<dl class="s3m-grid">
-						<dt><?php echo esc_html__( 'Загрузка (S3M_ENABLED)', 's3-media' ); ?></dt>
-						<dd><span class="s3m-badge <?php echo Config::enabled() ? 'on' : 'off'; ?>"><?php echo Config::enabled() ? 'true' : 'false'; ?></span></dd>
-						<dt><?php echo esc_html__( 'Endpoint (S3M_ENDPOINT)', 's3-media' ); ?></dt>
-						<dd><code><?php echo esc_html( '' !== Config::endpoint() ? Config::endpoint() : '-' ); ?></code></dd>
-						<dt><?php echo esc_html__( 'Регион (S3M_REGION)', 's3-media' ); ?></dt>
-						<dd><code><?php echo esc_html( '' !== Config::region() ? Config::region() : '-' ); ?></code></dd>
-						<dt><?php echo esc_html__( 'Bucket (S3M_BUCKET)', 's3-media' ); ?></dt>
-						<dd><code><?php echo esc_html( '' !== Config::bucket() ? Config::bucket() : '-' ); ?></code></dd>
-						<dt><?php echo esc_html__( 'Префикс (S3M_PREFIX)', 's3-media' ); ?></dt>
-						<dd><code><?php echo esc_html( '' !== Config::prefix() ? Config::prefix() : __( '(корень bucket - объекты появятся с первой загрузкой)', 's3-media' ) ); ?></code></dd>
-						<dt><?php echo esc_html__( 'Ключи (S3M_ACCESS_KEY / S3M_SECRET_KEY)', 's3-media' ); ?></dt>
-						<dd><span class="s3m-badge <?php echo Config::is_configured() ? 'on' : 'off'; ?>"><?php echo Config::is_configured() ? esc_html__( 'заданы', 's3-media' ) : esc_html__( 'не заданы', 's3-media' ); ?></span></dd>
-					</dl>
-					<div class="s3m-actions">
-						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-							<input type="hidden" name="action" value="s3m_test" />
-							<?php wp_nonce_field( 's3m_test' ); ?>
-							<?php submit_button( __( 'Проверить соединение', 's3-media' ), 'secondary', 'submit', false ); ?>
-						</form>
-					</div>
-				</div>
-
-				<div class="s3m-card">
 					<h2><?php echo esc_html__( 'Очередь', 's3-media' ); ?></h2>
 					<div class="s3m-stats">
 						<div class="s3m-stat"><b><?php echo (int) $counts['queued']; ?></b><span><?php echo esc_html__( 'в очереди', 's3-media' ); ?></span></div>
 						<div class="s3m-stat"><b><?php echo (int) $counts['running']; ?></b><span><?php echo esc_html__( 'выполняется', 's3-media' ); ?></span></div>
 						<div class="s3m-stat"><b><?php echo (int) $counts['failed']; ?></b><span><?php echo esc_html__( 'с ошибкой', 's3-media' ); ?></span></div>
 					</div>
-					<p class="description"><?php echo esc_html__( 'Очередь обрабатывает WP-Cron раз в минуту: до 20 секунд за тик, до 4 попыток с backoff. Статус вложения - wp s3-media status <id>. После подтверждённой загрузки локальные файлы удаляются; S3M_DELETE_LOCAL=false оставляет их.', 's3-media' ); ?></p>
-					<p class="description"><?php echo esc_html( sprintf( 'Миграция: следующий тик %s, очередь: следующий тик %s.', wp_next_scheduled( 's3m_backfill_tick' ) ? wp_date( 'Y-m-d H:i:s', (int) wp_next_scheduled( 's3m_backfill_tick' ) ) : 'не запланирован', wp_next_scheduled( 's3m_worker' ) ? wp_date( 'Y-m-d H:i:s', (int) wp_next_scheduled( 's3m_worker' ) ) : 'не запланирован' ) ); ?></p>
+					<p class="description"><?php echo esc_html__( 'Очередь обрабатывает WP-Cron раз в минуту (до 20 секунд за тик, 4 попытки с backoff). Статус вложения: wp s3-media status <id>. После подтверждённой загрузки локальные файлы удаляются; S3M_DELETE_LOCAL=false оставляет их.', 's3-media' ); ?></p>
+					<p class="description"><?php echo esc_html( sprintf( 'Следующий тик: очередь %s, миграция %s.', wp_next_scheduled( 's3m_worker' ) ? wp_date( 'Y-m-d H:i:s', (int) wp_next_scheduled( 's3m_worker' ) ) : 'не запланирован', wp_next_scheduled( 's3m_backfill_tick' ) ? wp_date( 'Y-m-d H:i:s', (int) wp_next_scheduled( 's3m_backfill_tick' ) ) : 'не запланирован' ) ); ?></p>
 				</div>
-			<?php elseif ( 'migration' === $tab ) : ?>
+
 				<div class="s3m-card">
 					<h2><?php echo esc_html__( 'Миграция существующих изображений', 's3-media' ); ?></h2>
 					<div class="s3m-stats">
 						<div class="s3m-stat"><b><?php echo (int) $stats['total']; ?></b><span><?php echo esc_html__( 'изображений записей', 's3-media' ); ?></span></div>
-						<div class="s3m-stat"><b><?php echo (int) $stats['registered']; ?></b><span><?php echo esc_html__( 'уже зарегистрировано', 's3-media' ); ?></span></div>
+						<div class="s3m-stat"><b><?php echo (int) $stats['registered']; ?></b><span><?php echo esc_html__( 'зарегистрировано', 's3-media' ); ?></span></div>
 						<div class="s3m-stat"><b><?php echo (int) $stats['candidates']; ?></b><span><?php echo esc_html__( 'кандидатов', 's3-media' ); ?></span></div>
 					</div>
-					<p><?php echo esc_html__( 'Миграция идёт сама: WP-Cron раз в минуту регистрирует до 20 кандидатов и ставит загрузку в очередь; очередь загружает и проверяет объекты, после подтверждения локальные файлы удаляются. Берутся только изображения, прикреплённые к записям (post): обложки и картинки из записей. Страницы, другие типы записей и неприкреплённые файлы не трогаются. Префикс в S3 виртуальный - появится с первым объектом.', 's3-media' ); ?></p>
+					<p class="description"><?php echo esc_html__( 'Миграция идёт сама: WP-Cron раз в минуту регистрирует до 20 кандидатов и ставит загрузку в очередь. Берутся только изображения, прикреплённые к записям (post): обложки и картинки из записей; страницы, другие типы записей и неприкреплённые файлы не трогаются. Локальные файлы, которых уже нет, получают статус missing и больше не выбираются.', 's3-media' ); ?></p>
+				</div>
+			<?php elseif ( 'integrations' === $tab ) : ?>
+				<div class="s3m-card">
+					<h2><?php echo esc_html__( 'Статус интеграций', 's3-media' ); ?></h2>
+					<table class="widefat striped s3m-integrations">
+						<thead><tr><th>Интеграция</th><th>Статус</th><th>Детали</th></tr></thead>
+						<tbody>
+						<?php foreach ( self::integration_rows() as $row ) : ?>
+							<tr>
+								<td><strong><?php echo esc_html( (string) $row['name'] ); ?></strong></td>
+								<td><span class="s3m-badge <?php echo ! empty( $row['active'] ) ? 'on' : 'off'; ?>"><?php echo ! empty( $row['active'] ) ? esc_html__( 'активна', 's3-media' ) : esc_html__( 'не активна', 's3-media' ); ?></span></td>
+								<td><?php echo esc_html( (string) $row['detail'] ); ?></td>
+							</tr>
+						<?php endforeach; ?>
+						</tbody>
+					</table>
 				</div>
 			<?php else : ?>
 				<div class="s3m-card">
-					<h2><?php echo esc_html__( 'Диагностика', 's3-media' ); ?></h2>
-					<p><?php echo esc_html__( 'Машиночитаемый отчёт: конфигурация, cron, последние запуски, очередь и последние задания. Кнопка формирует JSON; он показывается ниже и не сохраняется навсегда.', 's3-media' ); ?></p>
+					<h2><?php echo esc_html__( 'Проверка соединения', 's3-media' ); ?></h2>
 					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-						<input type="hidden" name="action" value="s3m_diag" />
-						<?php wp_nonce_field( 's3m_diag' ); ?>
-						<?php submit_button( __( 'Сформировать диагностику', 's3-media' ), 'primary', 'submit', false ); ?>
+						<input type="hidden" name="action" value="s3m_test" />
+						<?php wp_nonce_field( 's3m_test' ); ?>
+						<?php submit_button( __( 'Проверить соединение', 's3-media' ), 'secondary', 'submit', false ); ?>
 					</form>
-					<?php $diag = get_transient( 's3m_diag_result' ); if ( is_string( $diag ) && '' !== $diag ) : delete_transient( 's3m_diag_result' ); ?>
-						<h3><?php echo esc_html__( 'Отчёт (JSON)', 's3-media' ); ?></h3>
-						<textarea class="large-text code" rows="28" readonly onclick="this.select()"><?php echo esc_textarea( $diag ); ?></textarea>
-					<?php endif; ?>
+				</div>
+				<div class="s3m-card">
+					<h2><?php echo esc_html__( 'Диагностика', 's3-media' ); ?></h2>
+					<p><?php echo esc_html__( 'Отчёт формируется при открытии вкладки: конфигурация, cron, последние запуски, очередь, последние задания, локальные вложения, интеграции и окружение.', 's3-media' ); ?></p>
+					<textarea class="large-text code" rows="30" readonly onclick="this.select()"><?php echo esc_textarea( (string) wp_json_encode( self::build_diag(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ); ?></textarea>
 				</div>
 			<?php endif; ?>
 		</div>
 		<?php
 	}
 
-	/** Diagnostic JSON: config, cron state, last runs, queue and recent jobs. */
-	public static function handle_diag(): void {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'Недостаточно прав.', 's3-media' ), '', array( 'response' => 403 ) );
-		}
+	/**
+	 * Every integration the plugin knows about and whether it is active now.
+	 *
+	 * @return array<int,array{name:string,active:bool,detail:string}>
+	 */
+	public static function integration_rows(): array {
+		$s3   = Config::enabled() && Config::is_configured();
+		$avat = class_exists( '\\S3Media\\Avatars' ) ? Avatars::enabled() : false;
 
-		check_admin_referer( 's3m_diag' );
+		return array(
+			array( 'name' => 'S3 хранилище', 'active' => $s3, 'detail' => $s3 ? Config::bucket() . ' / ' . Config::endpoint() : 'S3M_ENABLED выключен или не все константы заданы' ),
+			array( 'name' => 'Clearfy Pro', 'active' => Avatars::clearfy_active(), 'detail' => Avatars::clearfy_active() ? 'плагин активен' : 'плагин не активен' ),
+			array( 'name' => 'Clearfy: Локальные аватары', 'active' => $avat, 'detail' => $avat ? 'опция clearfy_option[local_avatars] = on' : 'опция выключена' ),
+			array( 'name' => 'Аватары в S3', 'active' => $avat && $s3, 'detail' => $avat && $s3 ? 'новые и существующие аватары загружаются в S3 (WebP)' : 'ждёт включения локальных аватаров и S3' ),
+			array( 'name' => 'Modern Minify', 'active' => class_exists( 'MMF_Cache' ), 'detail' => class_exists( 'MMF_Cache' ) ? 'кэш, sidecar, шрифты, аватары могут отдаваться с S3' : 'плагин не активен' ),
+			array( 'name' => 'WP-Cron', 'active' => (bool) wp_next_scheduled( 's3m_worker' ), 'detail' => 'события s3m_worker и s3m_backfill_tick' ),
+		);
+	}
 
+	/** Extended machine-readable diagnostics, built when the tab is opened. */
+	public static function build_diag(): array {
 		global $wpdb;
 
-		$cron  = _get_cron_array();
-		$jobs  = array();
-		$cron_events = array();
+		$cron = _get_cron_array();
+		$events = array();
 
 		foreach ( (array) $cron as $timestamp => $hooks ) {
 			foreach ( array( 's3m_worker', 's3m_backfill_tick' ) as $hook ) {
 				if ( isset( $hooks[ $hook ] ) ) {
-					$cron_events[] = array( 'hook' => $hook, 'timestamp' => (int) $timestamp, 'date' => wp_date( 'Y-m-d H:i:s', (int) $timestamp ) );
+					$events[] = array( 'hook' => $hook, 'timestamp' => (int) $timestamp, 'date' => wp_date( 'Y-m-d H:i:s', (int) $timestamp ) );
 				}
 			}
 		}
 
 		$table = Queue::table();
 		$rows  = $wpdb->get_results( "SELECT id, attachment_id, generation, operation, status, attempts, next_at, lease_until, last_error, updated_at FROM {$table} ORDER BY id DESC LIMIT 20", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- table from $wpdb->prefix.
+		$up    = wp_get_upload_dir();
 
-		$diag = array(
-			'generated_at'   => wp_date( 'c' ),
-			'plugin'         => array( 'version' => S3M_VERSION, 'api' => Config::API_VERSION, 'php' => PHP_VERSION, 'wp' => get_bloginfo( 'version' ) ),
-			'config'         => array( 'enabled' => Config::enabled(), 'configured' => Config::is_configured(), 'endpoint' => Config::endpoint(), 'region' => Config::region(), 'bucket' => Config::bucket(), 'prefix' => Config::prefix(), 'public_base' => Config::public_base(), 'use_local' => Config::use_local(), 'delete_local' => Config::delete_local(), 'wait_timeout' => Config::wait_timeout() ),
-			'cron'           => array( 'now' => time(), 'backfill_next' => wp_next_scheduled( 's3m_backfill_tick' ), 'worker_next' => wp_next_scheduled( 's3m_worker' ), 'backfill_last' => get_option( 's3m_backfill_last', null ), 'worker_last' => get_option( 's3m_worker_last', null ), 'events' => $cron_events, 'doing_cron' => '1' === get_transient( 'doing_cron' ) ),
-			'backfill'       => array( 'stats' => Backfill::stats(), 'per_tick' => (int) apply_filters( 's3m_backfill_per_tick', 20 ), 'last' => get_option( 's3m_backfill_last', null ), 'candidate_sample' => Backfill::sample() ),
-			'queue'          => array( 'counts' => Queue::counts(), 'recent' => is_array( $rows ) ? $rows : array() ),
-			'local_sample'   => self::local_sample(),
+		return array(
+			'generated_at' => wp_date( 'c' ),
+			'plugin'       => array( 'version' => S3M_VERSION, 'api' => Config::API_VERSION, 'php' => PHP_VERSION, 'wp' => get_bloginfo( 'version' ) ),
+			'environment'  => array( 'php_extensions' => array( 'curl' => extension_loaded( 'curl' ), 'gd' => extension_loaded( 'gd' ), 'imagick' => extension_loaded( 'imagick' ), 'mbstring' => extension_loaded( 'mbstring' ) ), 'uploads_basedir' => (string) ( $up['basedir'] ?? '' ), 'uploads_writable' => is_writable( (string) ( $up['basedir'] ?? '' ) ), 'memory_limit' => (string) ini_get( 'memory_limit' ), 'multisite' => is_multisite() ),
+			'config'       => array( 'enabled' => Config::enabled(), 'configured' => Config::is_configured(), 'endpoint' => Config::endpoint(), 'region' => Config::region(), 'bucket' => Config::bucket(), 'prefix' => Config::prefix(), 'public_base' => Config::public_base(), 'use_local' => Config::use_local(), 'delete_local' => Config::delete_local(), 'wait_timeout' => Config::wait_timeout() ),
+			'integrations' => self::integration_rows(),
+			'cron'         => array( 'now' => time(), 'backfill_next' => wp_next_scheduled( 's3m_backfill_tick' ), 'worker_next' => wp_next_scheduled( 's3m_worker' ), 'backfill_last' => get_option( 's3m_backfill_last', null ), 'worker_last' => get_option( 's3m_worker_last', null ), 'events' => $events, 'doing_cron' => '1' === get_transient( 'doing_cron' ) ),
+			'backfill'     => array( 'stats' => Backfill::stats(), 'per_tick' => (int) apply_filters( 's3m_backfill_per_tick', 20 ), 'last' => get_option( 's3m_backfill_last', null ), 'candidate_sample' => Backfill::sample() ),
+			'queue'        => array( 'counts' => Queue::counts(), 'recent' => is_array( $rows ) ? $rows : array() ),
+			'local_sample' => self::local_sample(),
+			'avatars'      => array( 'clearfy_active' => Avatars::clearfy_active(), 'local_avatars_option' => Avatars::enabled(), 'migrated' => (bool) get_option( 's3m_avatars_migrated' ) ),
 			'settings_option_exists' => false !== get_option( 's3m_settings', false ),
 		);
-
-		$diag['local_sample'] = self::local_sample();
-
-		set_transient( 's3m_diag_result', (string) wp_json_encode( $diag, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ), 300 );
-
+	}
+	/** Diagnostic JSON: config, cron state, last runs, queue and recent jobs. */
+	public static function handle_diag(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Недостаточно прав.', 's3-media' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 's3m_diag' );
+		set_transient( 's3m_diag_result', (string) wp_json_encode( self::build_diag(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ), 300 );
 		wp_safe_redirect( admin_url( 'options-general.php?page=' . self::PAGE . '&tab=diag' ) );
 		exit;
-	}
-
-	/**
-	 * First attachments that are still local (meta present, status not uploaded).
-	 *
-	 * @return array<int,array<string,mixed>>
-	 */
-	public static function local_sample(): array {
-		global $wpdb;
-
-		$ids = $wpdb->get_col( $wpdb->prepare(
-			"SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
-			 WHERE p.post_type='attachment' AND p.post_status='inherit' AND m.meta_value NOT LIKE %s ORDER BY p.ID ASC LIMIT 10",
-			Config::META_KEY,
-			'%"status";s:8:"uploaded";%'
-		) );
-
-		$out = array();
-		$storage = Plugin::instance()->storage();
-
-		foreach ( (array) $ids as $id ) {
-			$snap = null === $storage ? array() : $storage->status( (int) $id );
-			$out[] = array( 'id' => (int) $id, 'status' => (string) ( $snap['status'] ?? '' ), 'error' => (string) ( $snap['error'] ?? '' ), 'generation' => (string) ( $snap['generation'] ?? '' ), 'uploaded' => (int) ( $snap['uploaded_count'] ?? 0 ), 'total' => (int) ( $snap['total_count'] ?? 0 ), 'attempts' => (int) ( $snap['attempts'] ?? 0 ) );
-		}
-
-		return $out;
 	}
 
 	public static function handle_test(): void {
@@ -242,7 +220,7 @@ final class Admin {
 			60
 		);
 
-		wp_safe_redirect( admin_url( 'options-general.php?page=' . self::PAGE . '&tab=status' ) );
+		wp_safe_redirect( admin_url( 'options-general.php?page=' . self::PAGE . '&tab=diag' ) );
 		exit;
 	}
 
