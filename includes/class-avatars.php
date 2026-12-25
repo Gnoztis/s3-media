@@ -24,6 +24,7 @@ final class Avatars {
 		add_action( 'updated_user_meta', array( self::class, 'on_user_meta' ), 10, 4 );
 		add_action( 'added_user_meta', array( self::class, 'on_user_meta' ), 10, 4 );
 		add_action( 'init', array( self::class, 'migrate_existing' ), 50 );
+		add_action( 'init', array( self::class, 'migrate_clearfy_default' ), 55 );
 		add_filter( 'get_avatar_url', array( self::class, 'filter_avatar_url' ), 99, 3 );
 		// Clearfy sets $args['url'] in pre_get_avatar_data and WordPress returns early
 		// (get_avatar_url filter is not called then): map the final data instead.
@@ -101,6 +102,32 @@ final class Avatars {
 
 		$o['disable_gravatar_avatar_url'] = $new;
 		update_option( 'clearfy_option', $o );
+	}
+
+	/**
+	 * Clearfy's default-avatar URL setting (disable_gravatar_avatar_url): move the
+	 * local file it points to into S3 and replace the setting value.
+	 */
+	public static function migrate_clearfy_default(): void {
+		$o = get_option( 'clearfy_option', array() );
+
+		if ( ! is_array( $o ) || empty( $o['disable_gravatar_avatar_url'] ) || ! is_string( $o['disable_gravatar_avatar_url'] ) ) {
+			return;
+		}
+
+		$old = $o['disable_gravatar_avatar_url'];
+		$up  = wp_get_upload_dir();
+		$base = trailingslashit( (string) ( $up['baseurl'] ?? '' ) );
+
+		if ( '' === $base || 0 !== strpos( $old, $base ) ) {
+			return;
+		}
+
+		$u = self::map_local_upload( $old );
+
+		if ( '' !== $u ) {
+			self::sync_clearfy_default( $old, $u );
+		}
 	}
 
 	/**

@@ -27,11 +27,12 @@ final class Experts {
 	 * @return mixed
 	 */
 	public static function filter_option( $value, $option = '' ) {
-		if ( ! is_array( $value ) || empty( $value['experts.list'] ) || ! is_string( $value['experts.list'] ) ) {
+		if ( ! is_array( $value ) || empty( $value['experts.list'] ) ) {
 			return $value;
 		}
 
-		$list = json_decode( $value['experts.list'], true );
+		$was_string = is_string( $value['experts.list'] );
+		$list       = $was_string ? json_decode( $value['experts.list'], true ) : $value['experts.list'];
 
 		if ( ! is_array( $list ) ) {
 			return $value;
@@ -51,7 +52,7 @@ final class Experts {
 		}
 
 		if ( $changed ) {
-			$value['experts.list'] = (string) wp_json_encode( $list, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+			$value['experts.list'] = $was_string ? (string) wp_json_encode( $list, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) : $list;
 		}
 
 		return $value;
