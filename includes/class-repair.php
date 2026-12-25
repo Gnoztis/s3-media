@@ -12,6 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
  * Later the full file can exist locally again (or always existed) and stays
  * local while the attachment is "uploaded". This tick adds the missing object
  * to the active generation and queues the upload again.
+ *
+ * Scans attachments by an ascending post_id cursor, 1000 rows per tick, so old
+ * broken attachments are reached too (not only the newest 20).
  */
 final class Repair {
 
@@ -26,13 +29,17 @@ final class Repair {
 
 		global $wpdb;
 
-		$limit = (int) apply_filters( 's3m_repair_per_tick', 20 );
-		$ids   = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value LIKE %s ORDER BY post_id DESC LIMIT %d", Config::META_KEY, '%"status";s:8:"uploaded";%', $limit ) );
-		$up    = wp_get_upload_dir();
+		$limit  = (int) apply_filters( 's3m_repair_per_tick', 20 );
+		$cursor = (int) get_option( 's3m_repair_cursor', 0 );
+		$ids    = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE post_id > %d AND meta_key = %s AND meta_value LIKE %s ORDER BY post_id ASC LIMIT 1000", $cursor, Config::META_KEY, '%"status";s:8:"uploaded";%' ) );
+		$up     = wp_get_upload_dir();
 		$basedir = trailingslashit( (string) ( $up['basedir'] ?? '' ) );
+		$fixed  = 0;
+		$last   = $cursor;
 
 		foreach ( (array) $ids as $id ) {
 			$id   = (int) $id;
+			$last = $id;
 			$meta = get_post_meta( $id, Config::META_KEY, true );
 
 			if ( ! is_array( $meta ) || empty( $meta['active_generation'] ) || empty( $meta['generations'] ) ) {
@@ -97,6 +104,17 @@ final class Repair {
 
 			update_post_meta( $id, Config::META_KEY, $meta );
 			Queue::enqueue( $id, $gen, 'upload' );
+			$fixed++;
+
+			if ( $fixed >= $limit ) {
+				break;
+			}
+		}
+
+		if ( count( (array) $ids ) < 1000 ) {
+			delete_option( 's3m_repair_cursor' );
+		} else {
+			update_option( 's3m_repair_cursor', $last, false );
 		}
 	}
 }
