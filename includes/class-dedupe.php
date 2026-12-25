@@ -102,7 +102,7 @@ final class Dedupe {
 			$canonical = 0;
 
 			foreach ( (array) $ids as $id ) {
-				if ( '' !== (string) $storage->get_remote_url( (int) $id, 'full' ) ) {
+				if ( '' !== (string) $storage->get_remote_url( (int) $id, 'full' ) || '' !== (string) $storage->get_remote_url( (int) $id, 'thumbnail' ) ) {
 					$canonical = (int) $id;
 					break;
 				}

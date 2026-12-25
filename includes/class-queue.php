@@ -152,7 +152,7 @@ final class Queue {
 		$now   = time();
 
 		$id = $wpdb->get_var( $wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table from $wpdb->prefix.
-			"SELECT id FROM {$table} WHERE (status='queued' AND next_at <= %d) OR (status='running' AND lease_until < %d) ORDER BY next_at ASC, id ASC LIMIT 1",
+			"SELECT id FROM {$table} WHERE (status='queued' AND next_at <= %d) OR (status='running' AND lease_until < %d) ORDER BY (operation='file') ASC, next_at ASC, id ASC LIMIT 1",
 			$now,
 			$now
 		) );
