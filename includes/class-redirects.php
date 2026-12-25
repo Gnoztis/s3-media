@@ -86,6 +86,16 @@ final class Redirects {
 	 * @param string $rel Relative path inside uploads.
 	 */
 	private static function target_for( string $rel ): string {
+		// Modern Minify WebP sidecar: old URL ends with .webp, the attachment/S3 object is the original file without it.
+		if ( preg_match( '~/[^/]+\.(jpe?g|png|gif)\.webp$~i', $rel ) ) {
+			$base = substr( $rel, 0, -5 );
+			$orig = self::target_for( $base );
+
+			if ( '' !== $orig ) {
+				return $orig;
+			}
+		}
+
 		// Generic files (Modern Minify cache/fonts/sidecars, Expert Review, default avatar).
 		$uploads = wp_get_upload_dir();
 		$path    = trailingslashit( (string) ( $uploads['basedir'] ?? '' ) ) . $rel;
