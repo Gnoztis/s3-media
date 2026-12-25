@@ -175,6 +175,34 @@ final class Admin {
 		return $out;
 	}
 
+	/** Non-S3 attachments: why they are still local/missing. */
+	public static function probe_attachments(): array {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id AND p.post_type='attachment' WHERE pm.meta_key = %s AND ( pm.meta_value LIKE %s OR pm.meta_value LIKE %s OR pm.meta_value LIKE %s ) ORDER BY pm.post_id DESC LIMIT 12", Config::META_KEY, '%"status";s:7:\"missing\";%', '%"status";s:10:\"local_only\";%', '%"status";s:8:\"failed\";%' ) );
+		$storage = Plugin::instance()->storage();
+		$up = wp_get_upload_dir();
+		$out = array();
+
+		foreach ( (array) $rows as $row ) {
+			$id = (int) $row->post_id;
+			$file = (string) get_post_meta( $id, '_wp_attached_file', true );
+			$meta = get_post_meta( $id, Config::META_KEY, true );
+			$gen = is_array( $meta ) ? (string) ( $meta['active_generation'] ?? '' ) : '';
+			$rec = is_array( $meta ) ? ( $meta['generations'][ $gen ] ?? null ) : null;
+			$objs = is_array( $rec ) && is_array( $rec['objects'] ?? null ) ? $rec['objects'] : array();
+			$full = 'absent';
+			foreach ( $objs as $o ) {
+				if ( (string) ( $o['relative'] ?? '' ) === $file ) {
+					$full = ! empty( $o['uploaded'] ) ? 'uploaded' : 'unuploaded';
+				}
+			}
+			$abs = trailingslashit( (string) $up['basedir'] ) . $file;
+			$out[] = array( 'id' => $id, 'file' => $file, 'status' => is_array( $meta ) ? ( $meta['status'] ?? null ) : null, 'gen' => $gen, 'gen_status' => is_array( $rec ) ? ( $rec['status'] ?? null ) : null, 'objects' => count( $objs ), 'full' => $full, 'file_exists' => is_file( $abs ), 'readable' => is_readable( $abs ), 'remote_full' => (string) $storage->get_remote_url( $id, 'full' ) );
+		}
+
+		return $out;
+	}
+
 	/** Extended machine-readable diagnostics, built when the tab is opened. */
 	public static function build_diag(): array {
 		global $wpdb;
@@ -205,6 +233,7 @@ final class Admin {
 			'queue'        => array( 'counts' => Queue::counts(), 'recent' => is_array( $rows ) ? $rows : array() ),
 			'local_sample' => self::local_sample(),
 			'avatars_probe' => self::probe_avatars(),
+			'attachments_probe' => self::probe_attachments(),
 			'maintenance' => array( 'repair_cursor' => (int) get_option( 's3m_repair_cursor', 0 ), 'repair_fixed' => (int) get_option( 's3m_repair_fixed', 0 ), 'repair_last' => get_option( 's3m_repair_last', null ), 'filescan_cursor' => (string) get_option( 's3m_filescan_cursor', '' ), 'filescan_offloaded' => (int) get_option( 's3m_filescan_done', 0 ), 'repair_enabled' => class_exists( 'S3Media\\Repair' ), 'filescan_enabled' => class_exists( 'S3Media\\File_Scan' ), 'dedupe_enabled' => class_exists( 'S3Media\\Dedupe' ) ),
 			'avatars'      => array( 'clearfy_active' => Avatars::clearfy_active(), 'local_avatars_option' => Avatars::enabled(), 'migrated' => (bool) get_option( 's3m_avatars_migrated' ) ),
 			'settings_option_exists' => false !== get_option( 's3m_settings', false ),
