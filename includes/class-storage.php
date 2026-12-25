@@ -417,6 +417,10 @@ final class Storage {
 	public function run_job( object $job ): array {
 		$operation = (string) ( $job->operation ?? 'upload' );
 
+		if ( 'file' === $operation ) {
+			return File_Scan::run_job( $job );
+		}
+
 		if ( 'delete' === $operation ) {
 			return $this->run_delete_job( $job );
 		}

@@ -6,12 +6,16 @@ namespace S3Media;
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
- * Uploads leftovers (Modern Minify .webp sidecars, fonts and other files which
- * are neither an attachment original nor a registered size) are not covered by
- * the attachment backfill. This tick walks uploads and offloads them via the
- * generic Files mapping, 20 files per tick, by a sorted relative-path cursor.
+ * Uploads leftovers (Modern Minify .webp sidecars, fonts, PDFs and other files
+ * which are neither an attachment original nor a registered size). Scans
+ * uploads by a sorted relative-path cursor and enqueues file jobs into the
+ * shared s3m_jobs queue (operation "file", generation = md5 of the path). The
+ * worker uploads them via Files::offload_file(); so the Queue status and the
+ * worker failure/retry logic cover them too.
  */
 final class File_Scan {
+
+	public const JOBS_OPTION = 's3m_file_jobs';
 
 	public static function register(): void {
 		add_action( 's3m_backfill_tick', array( self::class, 'tick' ), 30 );
@@ -53,9 +57,12 @@ final class File_Scan {
 
 		sort( $files, SORT_STRING );
 
-		$cursor  = (string) get_option( 's3m_filescan_cursor', '' );
-		$checked = 0;
-		$limit   = (int) apply_filters( 's3m_filescan_per_tick', 500 );
+		$cursor   = (string) get_option( 's3m_filescan_cursor', '' );
+		$limit    = (int) apply_filters( 's3m_filescan_per_tick', 200 );
+		$queued   = 0;
+		$checked  = 0;
+		$jobs     = get_option( self::JOBS_OPTION, array() );
+		$jobs     = is_array( $jobs ) ? $jobs : array();
 
 		foreach ( $files as $rel ) {
 			if ( '' !== $cursor && strcmp( $rel, $cursor ) <= 0 ) {
@@ -63,40 +70,83 @@ final class File_Scan {
 			}
 
 			$cursor = $rel;
-			$path   = $basedir . $rel;
 			$checked++;
+			$path = $basedir . $rel;
 
 			if ( self::is_attachment_file( $rel ) ) {
-				if ( $checked >= 2000 ) {
+				if ( $checked >= 4000 ) {
 					break;
 				}
 				continue;
 			}
 
 			if ( '' !== Files::url( $path ) ) {
-				if ( $checked >= $limit ) {
+				if ( $checked >= 4000 ) {
 					break;
 				}
 				continue;
 			}
 
-			$r = Files::offload_file( $path );
+			$hash = md5( $rel );
 
-			if ( ! empty( $r['url'] ) ) {
-				update_option( 's3m_filescan_done', (int) get_option( 's3m_filescan_done', 0 ) + 1, false );
-				do_action( 's3m_filescan_offloaded', $rel, $r );
+			if ( isset( $jobs[ $hash ] ) ) {
+				continue;
 			}
 
-			if ( $checked >= $limit ) {
+			$jobs[ $hash ] = $rel;
+			Queue::enqueue( 0, $hash, 'file' );
+			$queued++;
+
+			if ( $queued >= $limit || $checked >= 4000 ) {
 				break;
 			}
 		}
 
+		update_option( self::JOBS_OPTION, $jobs, false );
 		update_option( 's3m_filescan_cursor', $cursor, false );
 
 		if ( count( $files ) > 0 && $cursor === $files[ count( $files ) - 1 ] ) {
 			delete_option( 's3m_filescan_cursor' );
 		}
+	}
+
+	/**
+	 * Worker callback for one file job.
+	 *
+	 * @param object $job Queue row.
+	 * @return array{ok:bool,retry:bool,error:string}
+	 */
+	public static function run_job( object $job ): array {
+		$hash  = (string) ( $job->generation ?? '' );
+		$jobs  = get_option( self::JOBS_OPTION, array() );
+		$jobs  = is_array( $jobs ) ? $jobs : array();
+		$rel   = isset( $jobs[ $hash ] ) ? (string) $jobs[ $hash ] : '';
+		$up    = wp_get_upload_dir();
+		$path  = trailingslashit( (string) ( $up['basedir'] ?? '' ) ) . $rel;
+
+		if ( '' === $rel || ! is_file( $path ) ) {
+			unset( $jobs[ $hash ] );
+			update_option( self::JOBS_OPTION, $jobs, false );
+			return array( 'ok' => true, 'retry' => false, 'error' => '' );
+		}
+
+		if ( '' !== Files::url( $path ) ) {
+			unset( $jobs[ $hash ] );
+			update_option( self::JOBS_OPTION, $jobs, false );
+			return array( 'ok' => true, 'retry' => false, 'error' => '' );
+		}
+
+		$r = Files::offload_file( $path );
+
+		if ( ! empty( $r['url'] ) ) {
+			unset( $jobs[ $hash ] );
+			update_option( self::JOBS_OPTION, $jobs, false );
+			update_option( 's3m_filescan_done', (int) get_option( 's3m_filescan_done', 0 ) + 1, false );
+			do_action( 's3m_filescan_offloaded', $rel, $r );
+			return array( 'ok' => true, 'retry' => false, 'error' => '' );
+		}
+
+		return array( 'ok' => false, 'retry' => true, 'error' => (string) ( $r['error'] ?? 'file upload failed' ) );
 	}
 
 	/**
