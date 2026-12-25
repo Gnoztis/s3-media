@@ -100,10 +100,24 @@ final class Backfill {
 			)
 		);
 
+		$not_uploaded = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->posts} p
+				 INNER JOIN {$wpdb->posts} parent ON parent.ID = p.post_parent AND parent.post_type = %s
+				 LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
+				 WHERE p.post_type='attachment' AND p.post_status='inherit' AND p.post_mime_type LIKE %s
+				 AND ( m.meta_id IS NULL OR m.meta_value NOT LIKE %s )",
+				'post',
+				Config::META_KEY,
+				'image/%',
+				'%"status";s:8:"uploaded";%'
+			)
+		);
+
 		return array(
 			'total'      => $total,
 			'registered' => $registered,
-			'candidates' => max( 0, $total - $registered ),
+			'candidates' => max( 0, $not_uploaded ),
 		);
 	}
 
@@ -147,7 +161,15 @@ final class Backfill {
 		$added = 0;
 
 		foreach ( $ids as $id ) {
-			$snap = $storage->register_attachment( (int) $id, array( 'source' => 'backfill' ) );
+			$id   = (int) $id;
+			$meta = get_post_meta( $id, Config::META_KEY, true );
+
+			if ( ! is_array( $meta ) || empty( $meta['generations'] ) ) {
+				$snap = $storage->register_attachment( $id, array( 'source' => 'backfill' ) );
+			} else {
+				// Already registered but not uploaded (local_only / queued / failed): push it again.
+				$snap = $storage->offload_attachment( $id, array( 'async' => true, 'force' => true ) );
+			}
 
 			if ( in_array( $snap['status'] ?? '', array( 'queued', 'local_only' ), true ) ) {
 				$added++;
@@ -165,19 +187,21 @@ final class Backfill {
 	private static function candidate_ids( int $limit ): array {
 		global $wpdb;
 
-		// Same joins as stats(): post_type/status/MIME + parent is a post, no _s3m meta yet.
-		// A direct query: the WP_Query variant returned no rows for this data set.
 		$max = $limit > 0 ? $limit : 100000;
 
+		// Not uploaded yet: no _s3m meta, or meta exists but its status is not uploaded
+		// (local_only, queued, failed - e.g. a lost queue job). Same joins as stats().
 		$ids = $wpdb->get_col( $wpdb->prepare(
 			"SELECT p.ID FROM {$wpdb->posts} p
 			 INNER JOIN {$wpdb->posts} parent ON parent.ID = p.post_parent AND parent.post_type = %s
+			 LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
 			 WHERE p.post_type='attachment' AND p.post_status='inherit' AND p.post_mime_type LIKE %s
-			 AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} m WHERE m.post_id = p.ID AND m.meta_key = %s )
+			 AND ( m.meta_id IS NULL OR m.meta_value NOT LIKE %s )
 			 ORDER BY p.ID ASC LIMIT %d",
 			'post',
-			'image/%',
 			Config::META_KEY,
+			'image/%',
+			'%"status";s:8:"uploaded";%',
 			$max
 		) );
 
