@@ -94,7 +94,7 @@ final class Admin {
 						<div class="s3m-stat"><b><?php echo (int) $stats['candidates']; ?></b><span><?php echo esc_html__( 'кандидатов', 's3-media' ); ?></span></div>
 					</div>
 				</div>
-			<p class="description">Файлы вне медиатеки: перенесено <?php echo (int) get_option( 's3m_filescan_done', 0 ); ?>, курсор <?php echo esc_html( (string) get_option( 's3m_filescan_cursor', '' ) ); ?>. Починка full: исправлено <?php echo (int) get_option( 's3m_repair_fixed', 0 ); ?>, курсор <?php echo (int) get_option( 's3m_repair_cursor', 0 ); ?>.</p>
+			<p class="description"><strong>Из галереи:</strong> перенесено <?php echo (int) get_option( 's3m_filescan_done', 0 ); ?> файлов сканированием, курсор <?php echo esc_html( (string) get_option( 's3m_filescan_cursor', '' ) ); ?>. <strong>Сканирование:</strong> исправлено full <?php echo (int) get_option( 's3m_repair_fixed', 0 ); ?>, курсор <?php echo (int) get_option( 's3m_repair_cursor', 0 ); ?>.</p>
 			<?php elseif ( 'integrations' === $tab ) : ?>
 				<div class="s3m-card">
 					<h2><?php echo esc_html__( 'Статус интеграций', 's3-media' ); ?></h2>
