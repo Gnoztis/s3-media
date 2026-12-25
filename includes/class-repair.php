@@ -31,7 +31,7 @@ final class Repair {
 
 		$limit  = (int) apply_filters( 's3m_repair_per_tick', 20 );
 		$cursor = (int) get_option( 's3m_repair_cursor', 0 );
-		$ids    = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE post_id > %d AND meta_key = %s AND meta_value LIKE %s ORDER BY post_id ASC LIMIT 1000", $cursor, Config::META_KEY, '%"status";s:8:"uploaded";%' ) );
+		$ids    = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE post_id > %d AND meta_key = %s AND ( meta_value LIKE %s OR meta_value LIKE %s ) ORDER BY post_id ASC LIMIT 1000", $cursor, Config::META_KEY, '%"status";s:8:"uploaded";%', '%"status";s:7:"missing";%' ) );
 		$up     = wp_get_upload_dir();
 		$basedir = trailingslashit( (string) ( $up['basedir'] ?? '' ) );
 		$fixed  = 0;
@@ -55,6 +55,18 @@ final class Repair {
 			$abs = $basedir . $file;
 
 			if ( ! is_file( $abs ) || ! is_readable( $abs ) ) {
+				continue;
+			}
+
+			// "missing" attachment whose local file is back: let Backfill register it again.
+			if ( 'missing' === ( $meta['status'] ?? '' ) ) {
+				delete_post_meta( $id, Config::META_KEY );
+				$fixed++;
+
+				if ( $fixed >= $limit ) {
+					break;
+				}
+
 				continue;
 			}
 

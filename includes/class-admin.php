@@ -138,7 +138,7 @@ final class Admin {
 		$avat = class_exists( '\\S3Media\\Avatars' ) ? Avatars::enabled() : false;
 
 		return array(
-			array( 'name' => 'S3 хранилище', 'active' => $s3, 'detail' => $s3 ? Config::bucket() . ' / ' . Config::endpoint() : 'S3M_ENABLED выключен или не все константы заданы' ),
+			array( 'name' => 'S3 хранилище', 'active' => $s3, 'detail' => $s3 ? Config::endpoint() . '/' . Config::bucket() : 'S3M_ENABLED выключен или не все константы заданы' ),
 			array( 'name' => 'Clearfy Pro', 'active' => Avatars::clearfy_active(), 'detail' => Avatars::clearfy_active() ? 'плагин активен' : 'плагин не активен' ),
 			array( 'name' => 'Clearfy: Локальные аватары', 'active' => $avat, 'detail' => $avat ? 'опция clearfy_option[local_avatars] = on' : 'опция выключена' ),
 			array( 'name' => 'Аватары в S3', 'active' => $avat && $s3, 'detail' => $avat && $s3 ? 'новые и существующие аватары загружаются в S3 (WebP)' : 'ждёт включения локальных аватаров и S3' ),
