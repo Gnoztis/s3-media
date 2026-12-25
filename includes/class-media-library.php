@@ -67,15 +67,8 @@ final class Media_Library {
 		$label = $status;
 
 		if ( 'uploaded' === $status ) {
-			$full = (string) $storage->get_remote_url( (int) $post_id, 'full' );
-
-			if ( '' === $full ) {
-				$label = __( 'неполный', 's3-media' );
-				$class = 's3m-st local_only';
-			} else {
-				$label = 'S3';
-			}
-		} elseif ( in_array( $status, array( 'queued', 'uploading', 'pending' ), true ) ) {
+			$label = 'S3';
+				} elseif ( in_array( $status, array( 'queued', 'uploading', 'pending' ), true ) ) {
 			$label = __( 'в очереди', 's3-media' );
 		} elseif ( 'failed' === $status ) {
 			$label = __( 'ошибка', 's3-media' );
