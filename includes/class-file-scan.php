@@ -55,7 +55,7 @@ final class File_Scan {
 
 		$cursor  = (string) get_option( 's3m_filescan_cursor', '' );
 		$checked = 0;
-		$limit   = (int) apply_filters( 's3m_filescan_per_tick', 100 );
+		$limit   = (int) apply_filters( 's3m_filescan_per_tick', 500 );
 
 		foreach ( $files as $rel ) {
 			if ( '' !== $cursor && strcmp( $rel, $cursor ) <= 0 ) {
@@ -67,7 +67,7 @@ final class File_Scan {
 			$checked++;
 
 			if ( self::is_attachment_file( $rel ) ) {
-				if ( $checked >= 500 ) {
+				if ( $checked >= 2000 ) {
 					break;
 				}
 				continue;
