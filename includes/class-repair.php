@@ -116,6 +116,8 @@ final class Repair {
 
 			update_post_meta( $id, Config::META_KEY, $meta );
 			Queue::enqueue( $id, $gen, 'upload' );
+			update_option( 's3m_repair_fixed', (int) get_option( 's3m_repair_fixed', 0 ) + 1, false );
+			update_option( 's3m_repair_last', array( 'id' => $id, 'file' => $file, 'gen' => $gen, 'had' => null !== $found ? 'unuploaded' : 'absent', 'at' => time() ), false );
 			$fixed++;
 
 			if ( $fixed >= $limit ) {

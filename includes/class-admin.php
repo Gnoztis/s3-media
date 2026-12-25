@@ -94,6 +94,7 @@ final class Admin {
 						<div class="s3m-stat"><b><?php echo (int) $stats['candidates']; ?></b><span><?php echo esc_html__( 'кандидатов', 's3-media' ); ?></span></div>
 					</div>
 				</div>
+			<p class="description">Файлы вне медиатеки: перенесено <?php echo (int) get_option( 's3m_filescan_done', 0 ); ?>, курсор <?php echo esc_html( (string) get_option( 's3m_filescan_cursor', '' ) ); ?>. Починка full: исправлено <?php echo (int) get_option( 's3m_repair_fixed', 0 ); ?>, курсор <?php echo (int) get_option( 's3m_repair_cursor', 0 ); ?>.</p>
 			<?php elseif ( 'integrations' === $tab ) : ?>
 				<div class="s3m-card">
 					<h2><?php echo esc_html__( 'Статус интеграций', 's3-media' ); ?></h2>
@@ -177,7 +178,7 @@ final class Admin {
 			'backfill'     => array( 'stats' => Backfill::stats(), 'per_tick' => (int) apply_filters( 's3m_backfill_per_tick', 20 ), 'last' => get_option( 's3m_backfill_last', null ), 'candidate_sample' => Backfill::sample() ),
 			'queue'        => array( 'counts' => Queue::counts(), 'recent' => is_array( $rows ) ? $rows : array() ),
 			'local_sample' => self::local_sample(),
-			'maintenance' => array( 'repair_cursor' => (int) get_option( 's3m_repair_cursor', 0 ), 'filescan_cursor' => (string) get_option( 's3m_filescan_cursor', '' ), 'filescan_offloaded' => (int) get_option( 's3m_filescan_done', 0 ), 'repair_enabled' => class_exists( 'S3Media\\Repair' ), 'filescan_enabled' => class_exists( 'S3Media\\File_Scan' ), 'dedupe_enabled' => class_exists( 'S3Media\\Dedupe' ) ),
+			'maintenance' => array( 'repair_cursor' => (int) get_option( 's3m_repair_cursor', 0 ), 'repair_fixed' => (int) get_option( 's3m_repair_fixed', 0 ), 'repair_last' => get_option( 's3m_repair_last', null ), 'filescan_cursor' => (string) get_option( 's3m_filescan_cursor', '' ), 'filescan_offloaded' => (int) get_option( 's3m_filescan_done', 0 ), 'repair_enabled' => class_exists( 'S3Media\\Repair' ), 'filescan_enabled' => class_exists( 'S3Media\\File_Scan' ), 'dedupe_enabled' => class_exists( 'S3Media\\Dedupe' ) ),
 			'avatars'      => array( 'clearfy_active' => Avatars::clearfy_active(), 'local_avatars_option' => Avatars::enabled(), 'migrated' => (bool) get_option( 's3m_avatars_migrated' ) ),
 			'settings_option_exists' => false !== get_option( 's3m_settings', false ),
 		);
