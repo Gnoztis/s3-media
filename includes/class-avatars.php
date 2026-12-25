@@ -25,6 +25,33 @@ final class Avatars {
 		add_action( 'added_user_meta', array( self::class, 'on_user_meta' ), 10, 4 );
 		add_action( 'init', array( self::class, 'migrate_existing' ), 50 );
 		add_filter( 'get_avatar_url', array( self::class, 'filter_avatar_url' ), 99, 3 );
+		// Clearfy sets $args['url'] in pre_get_avatar_data and WordPress returns early
+		// (get_avatar_url filter is not called then): map the final data instead.
+		add_filter( 'get_avatar_data', array( self::class, 'filter_avatar_data' ), 99, 2 );
+	}
+
+	/**
+	 * Core returns early when pre_get_avatar_data has set url (Clearfy does), so
+	 * get_avatar_url never fires: map the URL of the final avatar data array.
+	 *
+	 * @param array $args        Avatar data.
+	 * @param mixed $id_or_email User identifier.
+	 * @return array
+	 */
+	public static function filter_avatar_data( $args, $id_or_email = null ): array {
+		$args = is_array( $args ) ? $args : array();
+
+		if ( ! empty( $args['url'] ) && is_string( $args['url'] ) ) {
+			$args['url'] = self::filter_avatar_url( $args['url'], $id_or_email, $args );
+		}
+
+		if ( ! empty( $args['srcset'] ) && is_string( $args['srcset'] ) && function_exists( 's3m_storage' ) ) {
+			$args['srcset'] = preg_replace_callback( '#https?://[^\s,]+#', static function ( array $mm ): string {
+				return self::filter_avatar_url( $mm[0], null, array() );
+			}, $args['srcset'] );
+		}
+
+		return $args;
 	}
 
 	/**
