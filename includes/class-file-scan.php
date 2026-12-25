@@ -83,6 +83,7 @@ final class File_Scan {
 			$r = Files::offload_file( $path );
 
 			if ( ! empty( $r['url'] ) ) {
+				update_option( 's3m_filescan_done', (int) get_option( 's3m_filescan_done', 0 ) + 1, false );
 				do_action( 's3m_filescan_offloaded', $rel, $r );
 			}
 
