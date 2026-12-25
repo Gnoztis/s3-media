@@ -55,6 +55,43 @@ final class Avatars {
 	}
 
 		/**
+	 * Another attachment with the same uploads path may already be on S3 (a
+	 * duplicated conversion created a second, broken attachment): use its URL.
+	 */
+	private static function sibling_url( string $url ): string {
+		global $wpdb;
+
+		$up   = wp_get_upload_dir();
+		$base = trailingslashit( (string) ( $up['baseurl'] ?? '' ) );
+
+		if ( '' === $base || 0 !== strpos( $url, $base ) ) {
+			return '';
+		}
+
+		$rel     = ltrim( substr( $url, strlen( $base ) ), '/' );
+		$ids     = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key='_wp_attached_file' AND meta_value=%s", $rel ) );
+		$storage = Plugin::instance()->storage();
+
+		if ( null === $storage ) {
+			return '';
+		}
+
+		foreach ( (array) $ids as $id ) {
+			$u = $storage->get_remote_url( (int) $id, 'full' );
+
+			if ( ! $u ) {
+				$u = $storage->get_remote_url( (int) $id, 'thumbnail' );
+			}
+
+			if ( is_string( $u ) && '' !== $u ) {
+				return $u;
+			}
+		}
+
+		return '';
+	}
+
+	/**
 	 * Any avatar URL that points into uploads (default avatar, avatar.jpg.webp
 	 * sidecar, etc.): serve it from S3 via the generic Files mapping / offload.
 	 */
@@ -121,14 +158,22 @@ final class Avatars {
 			}
 		}
 
-		if ( $uid <= 0 || 0 === strpos( $url, 'data:' ) ) {
+		if ( 0 === strpos( $url, 'data:' ) ) {
 			return $url;
+		}
+
+		if ( $uid <= 0 ) {
+			$g = self::map_local_upload( $url );
+
+			return '' !== $g ? $g : $url;
 		}
 
 		$att = (int) get_user_meta( $uid, 'clearfy_local_avatar_id', true );
 
 		if ( $att <= 0 ) {
-			return $url;
+			$g = self::map_local_upload( $url );
+
+			return '' !== $g ? $g : $url;
 		}
 
 		$storage = Plugin::instance()->storage();
@@ -151,7 +196,15 @@ final class Avatars {
 			return $thumb;
 		}
 
-		return $url;
+		$sib = self::sibling_url( $url );
+
+		if ( '' !== $sib ) {
+			return $sib;
+		}
+
+		$g = self::map_local_upload( $url );
+
+		return '' !== $g ? $g : $url;
 	}
 
 	/**
@@ -265,9 +318,24 @@ final class Avatars {
 	 * @return int|\WP_Error New WebP attachment ID.
 	 */
 	private static function convert_to_webp( int $media_id ) {
+		$cached = (int) get_post_meta( $media_id, '_s3m_webp_avatar_id', true );
+
+		if ( $cached > 0 && get_post( $cached ) ) {
+			return $cached;
+		}
+
+		$lock = 's3m_avatar_conv_' . $media_id;
+
+		if ( get_transient( $lock ) ) {
+			return new \WP_Error( 's3m_avatar', 'conversion is already running' );
+		}
+
+		set_transient( $lock, 1, 60 );
+
 		$file = get_attached_file( $media_id );
 
 		if ( ! $file || ! is_readable( $file ) ) {
+			delete_transient( $lock );
 			return new \WP_Error( 's3m_avatar', 'no local file' );
 		}
 
@@ -304,6 +372,8 @@ final class Avatars {
 			wp_update_attachment_metadata( (int) $new, $meta );
 		}
 		update_post_meta( (int) $new, '_wp_attachment_image_alt', get_post_meta( $media_id, '_wp_attachment_image_alt', true ) );
+		update_post_meta( $media_id, '_s3m_webp_avatar_id', (int) $new );
+		delete_transient( $lock );
 
 		return (int) $new;
 	}
