@@ -154,6 +154,33 @@ final class Redirects {
 			}
 		}
 
+		// Same file name in another attachment (duplicates, converted copies): use its S3 object.
+		$name = basename( $rel );
+
+		if ( '' !== $name ) {
+			$like = '%/' . $wpdb->esc_like( $name );
+			$same = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key='_wp_attached_file' AND meta_value LIKE %s LIMIT 20", $like ) );
+
+			foreach ( (array) $same as $sid ) {
+				$sm = get_post_meta( (int) $sid, Config::META_KEY, true );
+
+				if ( ! is_array( $sm ) || empty( $sm['generations'] ) ) {
+					continue;
+				}
+
+				foreach ( (array) $sm['generations'] as $sr ) {
+					foreach ( (array) ( $sr['objects'] ?? array() ) as $so ) {
+						if ( ! empty( $so['uploaded'] ) && ! empty( $so['key'] ) ) {
+							// Prefer the same relative path (same size), otherwise the first uploaded object.
+							if ( (string) ( $so['relative'] ?? '' ) === $rel ) {
+								return Config::public_url( (string) $so['key'] );
+							}
+						}
+					}
+				}
+			}
+		}
+
 		return '';
 	}
 }
