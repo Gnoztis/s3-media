@@ -180,13 +180,42 @@ final class Admin {
 			'cron'           => array( 'now' => time(), 'backfill_next' => wp_next_scheduled( 's3m_backfill_tick' ), 'worker_next' => wp_next_scheduled( 's3m_worker' ), 'backfill_last' => get_option( 's3m_backfill_last', null ), 'worker_last' => get_option( 's3m_worker_last', null ), 'events' => $cron_events, 'doing_cron' => '1' === get_transient( 'doing_cron' ) ),
 			'backfill'       => array( 'stats' => Backfill::stats(), 'per_tick' => (int) apply_filters( 's3m_backfill_per_tick', 20 ), 'last' => get_option( 's3m_backfill_last', null ), 'candidate_sample' => Backfill::sample() ),
 			'queue'          => array( 'counts' => Queue::counts(), 'recent' => is_array( $rows ) ? $rows : array() ),
+			'local_sample'   => self::local_sample(),
 			'settings_option_exists' => false !== get_option( 's3m_settings', false ),
 		);
+
+		$diag['local_sample'] = self::local_sample();
 
 		set_transient( 's3m_diag_result', (string) wp_json_encode( $diag, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ), 300 );
 
 		wp_safe_redirect( admin_url( 'options-general.php?page=' . self::PAGE . '&tab=diag' ) );
 		exit;
+	}
+
+	/**
+	 * First attachments that are still local (meta present, status not uploaded).
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	public static function local_sample(): array {
+		global $wpdb;
+
+		$ids = $wpdb->get_col( $wpdb->prepare(
+			"SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s
+			 WHERE p.post_type='attachment' AND p.post_status='inherit' AND m.meta_value NOT LIKE %s ORDER BY p.ID ASC LIMIT 10",
+			Config::META_KEY,
+			'%"status";s:8:"uploaded";%'
+		) );
+
+		$out = array();
+		$storage = Plugin::instance()->storage();
+
+		foreach ( (array) $ids as $id ) {
+			$snap = null === $storage ? array() : $storage->status( (int) $id );
+			$out[] = array( 'id' => (int) $id, 'status' => (string) ( $snap['status'] ?? '' ), 'error' => (string) ( $snap['error'] ?? '' ), 'generation' => (string) ( $snap['generation'] ?? '' ), 'uploaded' => (int) ( $snap['uploaded_count'] ?? 0 ), 'total' => (int) ( $snap['total_count'] ?? 0 ), 'attempts' => (int) ( $snap['attempts'] ?? 0 ) );
+		}
+
+		return $out;
 	}
 
 	public static function handle_test(): void {
