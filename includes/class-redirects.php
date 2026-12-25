@@ -109,6 +109,7 @@ final class Redirects {
 			}
 
 			$full_url = '';
+			$any_url  = '';
 			$missing  = false;
 			$full_rel = (string) get_post_meta( $id, '_wp_attached_file', true );
 
@@ -128,12 +129,28 @@ final class Redirects {
 					if ( $o_rel === $full_rel && $ok ) {
 						$full_url = Config::public_url( (string) $object['key'] );
 					}
+
+					if ( $ok && $o_rel !== $rel ) {
+						$cand = Config::public_url( (string) $object['key'] );
+
+						if ( false !== strpos( $o_rel, '-150x150' ) ) {
+							$any_url = $cand;
+						} elseif ( '' === $any_url ) {
+							$any_url = $cand;
+						}
+					}
 				}
 			}
 
 			// Missing size of an uploaded attachment: redirect to its full S3 object.
 			if ( $missing && '' !== $full_url ) {
 				return $full_url;
+			}
+
+			// Full object is missing too: use any verified uploaded object of this attachment
+			// (the 150x150 thumbnail is preferred) so the old URL does not answer 404.
+			if ( $missing && '' !== $any_url ) {
+				return $any_url;
 			}
 		}
 
