@@ -80,6 +80,60 @@ final class Dedupe {
 				do_action( 's3m_dedupe_repointed', 'thumbnail', (int) $th->post_id, $att, $canonical );
 			}
 		}
+
+		self::purge_duplicates( $storage );
+	}
+
+	/**
+	 * Delete duplicate attachment records (same _wp_attached_file) which are no
+	 * longer referenced, keeping the canonical attachment with uploaded full.
+	 * wp_delete_attachment removes the DB record and the (shared) local files;
+	 * the canonical copies are in S3.
+	 *
+	 * @param mixed $storage Storage service.
+	 */
+	private static function purge_duplicates( $storage ): void {
+		global $wpdb;
+
+		$files = $wpdb->get_col( $wpdb->prepare( "SELECT pm.meta_value FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id AND p.post_type='attachment' WHERE pm.meta_key='_wp_attached_file' AND pm.meta_value <> '' GROUP BY pm.meta_value HAVING COUNT(*) > %d LIMIT 50", 1 ) );
+
+		foreach ( (array) $files as $file ) {
+			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id AND p.post_type='attachment' WHERE pm.meta_key='_wp_attached_file' AND pm.meta_value=%s ORDER BY pm.post_id ASC", $file ) );
+			$canonical = 0;
+
+			foreach ( (array) $ids as $id ) {
+				if ( '' !== (string) $storage->get_remote_url( (int) $id, 'full' ) ) {
+					$canonical = (int) $id;
+					break;
+				}
+			}
+
+			if ( $canonical <= 0 ) {
+				continue;
+			}
+
+			foreach ( (array) $ids as $id ) {
+				$id = (int) $id;
+
+				if ( $id === $canonical ) {
+					continue;
+				}
+
+				$ref_avatar = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->usermeta} WHERE meta_key='clearfy_local_avatar_id' AND meta_value=%s", (string) $id ) );
+				$ref_thumb  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key='_thumbnail_id' AND meta_value=%s", (string) $id ) );
+				$ref_icon   = (int) get_option( 'site_icon' ) === $id;
+
+				if ( $ref_avatar > 0 || $ref_thumb > 0 || $ref_icon ) {
+					continue;
+				}
+
+				$deleted = wp_delete_attachment( $id, true );
+
+				if ( $deleted ) {
+					do_action( 's3m_dedupe_deleted', $id, $canonical, $file );
+				}
+			}
+		}
 	}
 
 	/**
