@@ -26,6 +26,13 @@ final class File_Scan {
 			return;
 		}
 
+		// Watermark: do not grow the queue faster than the worker drains it.
+		$qc = Queue::counts();
+
+		if ( ( (int) $qc['queued'] + (int) $qc['running'] ) >= (int) apply_filters( 's3m_filescan_queue_watermark', 30 ) ) {
+			return;
+		}
+
 		$up      = wp_get_upload_dir();
 		$basedir = trailingslashit( (string) ( $up['basedir'] ?? '' ) );
 
