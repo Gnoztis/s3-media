@@ -35,11 +35,20 @@ final class Files {
 		$real    = realpath( $path );
 		$base_r  = realpath( $base );
 
-		if ( false === $real || false === $base_r || 0 !== strpos( $real, trailingslashit( $base_r ) ) ) {
-			return '';
+		if ( false !== $real && false !== $base_r && 0 === strpos( $real, trailingslashit( $base_r ) ) ) {
+			return ltrim( substr( $real, strlen( trailingslashit( $base_r ) ) ), '/' );
 		}
 
-		return ltrim( substr( $real, strlen( trailingslashit( $base_r ) ) ), '/' );
+		// The local file may already be deleted (uploaded to S3): resolve the
+		// relative path lexically, otherwise Files::url() can never find the map.
+		$lex = ltrim( str_replace( '\\', '/', $path ), '/' );
+		$b   = trailingslashit( rtrim( str_replace( '\\', '/', $base ), '/' ) );
+
+		if ( str_starts_with( $lex, $b ) ) {
+			return ltrim( substr( $lex, strlen( $b ) ), '/' );
+		}
+
+		return '';
 	}
 
 	/**
