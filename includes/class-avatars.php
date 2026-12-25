@@ -166,6 +166,15 @@ final class Avatars {
 			return $u;
 		}
 
+		// The local file is gone but an attachment with this path is uploaded to S3.
+		$rel = ltrim( substr( $url, strlen( $base ) ), '/' );
+		$r2  = Redirects::resolve_upload_url( $rel );
+
+		if ( '' !== $r2 ) {
+			self::sync_clearfy_default( $url, $r2 );
+			return $r2;
+		}
+
 		return '';
 	}
 

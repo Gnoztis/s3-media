@@ -85,6 +85,11 @@ final class Redirects {
 	/**
 	 * @param string $rel Relative path inside uploads.
 	 */
+	/** Public wrapper: S3 URL for an uploads-relative path, or empty. */
+	public static function resolve_upload_url( string $rel ): string {
+		return self::target_for( $rel );
+	}
+
 	private static function target_for( string $rel ): string {
 		// Modern Minify WebP sidecar: old URL ends with .webp, the attachment/S3 object is the original file without it.
 		if ( preg_match( '~/[^/]+\.(jpe?g|png|gif)\.webp$~i', $rel ) ) {

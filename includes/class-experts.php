@@ -79,6 +79,8 @@ final class Experts {
 			return (string) ( $r['url'] ?? '' );
 		}
 
-		return '';
+		// Attachment-backed URL whose local file was moved: use the _s3m mapping.
+		$rel = ltrim( substr( $url, strlen( $base ) ), '/' );
+		return Redirects::resolve_upload_url( $rel );
 	}
 }
