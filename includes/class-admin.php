@@ -50,8 +50,7 @@ final class Admin {
 		$stats  = Backfill::stats();
 		?>
 		<div class="wrap s3m-wrap">
-			<h1>S3 Media</h1>
-			<p class="s3m-lead"><?php echo esc_html__( 'Настройки - константами в wp-config.php. Документация - README.md репозитория плагина.', 's3-media' ); ?></p>
+			<h1>S3 Media <span style="font-size:13px;color:#646970;font-weight:400">v<?php echo esc_html( S3M_VERSION ); ?></span></h1>
 			<style>
 			.s3m-wrap .nav-tab-wrapper{margin-bottom:18px}
 			.s3m-card{background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:20px 24px;margin:0 0 18px;max-width:980px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
@@ -85,8 +84,6 @@ final class Admin {
 						<div class="s3m-stat"><b><?php echo (int) $counts['running']; ?></b><span><?php echo esc_html__( 'выполняется', 's3-media' ); ?></span></div>
 						<div class="s3m-stat"><b><?php echo (int) $counts['failed']; ?></b><span><?php echo esc_html__( 'с ошибкой', 's3-media' ); ?></span></div>
 					</div>
-					<p class="description"><?php echo esc_html__( 'Очередь обрабатывает WP-Cron раз в минуту (до 20 секунд за тик, 4 попытки с backoff). Статус вложения: wp s3-media status <id>. После подтверждённой загрузки локальные файлы удаляются; S3M_DELETE_LOCAL=false оставляет их.', 's3-media' ); ?></p>
-					<p class="description"><?php echo esc_html( sprintf( 'Следующий тик: очередь %s, миграция %s.', wp_next_scheduled( 's3m_worker' ) ? wp_date( 'Y-m-d H:i:s', (int) wp_next_scheduled( 's3m_worker' ) ) : 'не запланирован', wp_next_scheduled( 's3m_backfill_tick' ) ? wp_date( 'Y-m-d H:i:s', (int) wp_next_scheduled( 's3m_backfill_tick' ) ) : 'не запланирован' ) ); ?></p>
 				</div>
 
 				<div class="s3m-card">
@@ -96,7 +93,6 @@ final class Admin {
 						<div class="s3m-stat"><b><?php echo (int) $stats['registered']; ?></b><span><?php echo esc_html__( 'зарегистрировано', 's3-media' ); ?></span></div>
 						<div class="s3m-stat"><b><?php echo (int) $stats['candidates']; ?></b><span><?php echo esc_html__( 'кандидатов', 's3-media' ); ?></span></div>
 					</div>
-					<p class="description"><?php echo esc_html__( 'Миграция идёт сама: WP-Cron раз в минуту регистрирует до 20 кандидатов и ставит загрузку в очередь. Берутся только изображения, прикреплённые к записям (post): обложки и картинки из записей; страницы, другие типы записей и неприкреплённые файлы не трогаются. Локальные файлы, которых уже нет, получают статус missing и больше не выбираются.', 's3-media' ); ?></p>
 				</div>
 			<?php elseif ( 'integrations' === $tab ) : ?>
 				<div class="s3m-card">
@@ -125,7 +121,6 @@ final class Admin {
 				</div>
 				<div class="s3m-card">
 					<h2><?php echo esc_html__( 'Диагностика', 's3-media' ); ?></h2>
-					<p><?php echo esc_html__( 'Отчёт формируется при открытии вкладки: конфигурация, cron, последние запуски, очередь, последние задания, локальные вложения, интеграции и окружение.', 's3-media' ); ?></p>
 					<textarea class="large-text code" rows="30" readonly onclick="this.select()"><?php echo esc_textarea( (string) wp_json_encode( self::build_diag(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ); ?></textarea>
 				</div>
 			<?php endif; ?>
@@ -148,6 +143,7 @@ final class Admin {
 			array( 'name' => 'Clearfy: Локальные аватары', 'active' => $avat, 'detail' => $avat ? 'опция clearfy_option[local_avatars] = on' : 'опция выключена' ),
 			array( 'name' => 'Аватары в S3', 'active' => $avat && $s3, 'detail' => $avat && $s3 ? 'новые и существующие аватары загружаются в S3 (WebP)' : 'ждёт включения локальных аватаров и S3' ),
 			array( 'name' => 'Modern Minify', 'active' => class_exists( 'MMF_Cache' ), 'detail' => class_exists( 'MMF_Cache' ) ? 'кэш, sidecar, шрифты, аватары могут отдаваться с S3' : 'плагин не активен' ),
+			array( 'name' => 'Expert Review', 'active' => false !== get_option( 'expert-review-settings', false ), 'detail' => false !== get_option( 'expert-review-settings', false ) ? 'аватары экспертов отдаются с S3 (фильтр опции)' : 'плагин не активен' ),
 			array( 'name' => 'WP-Cron', 'active' => (bool) wp_next_scheduled( 's3m_worker' ), 'detail' => 'события s3m_worker и s3m_backfill_tick' ),
 		);
 	}

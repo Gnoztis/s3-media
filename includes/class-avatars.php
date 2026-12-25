@@ -91,6 +91,18 @@ final class Avatars {
 		return '';
 	}
 
+	/** Clearfy's default-avatar URL setting follows the file to S3. */
+	private static function sync_clearfy_default( string $old, string $new ): void {
+		$o = get_option( 'clearfy_option', array() );
+
+		if ( ! is_array( $o ) || empty( $o['disable_gravatar_avatar_url'] ) || $o['disable_gravatar_avatar_url'] !== $old ) {
+			return;
+		}
+
+		$o['disable_gravatar_avatar_url'] = $new;
+		update_option( 'clearfy_option', $o );
+	}
+
 	/**
 	 * Any avatar URL that points into uploads (default avatar, avatar.jpg.webp
 	 * sidecar, etc.): serve it from S3 via the generic Files mapping / offload.
@@ -112,12 +124,19 @@ final class Avatars {
 		$u    = Files::url( $path );
 
 		if ( '' !== $u ) {
+			self::sync_clearfy_default( $url, $u );
 			return $u;
 		}
 
 		if ( is_file( $path ) ) {
 			$r = Files::offload_file( $path );
-			return (string) ( $r['url'] ?? '' );
+			$u = (string) ( $r['url'] ?? '' );
+
+			if ( '' !== $u ) {
+				self::sync_clearfy_default( $url, $u );
+			}
+
+			return $u;
 		}
 
 		return '';
