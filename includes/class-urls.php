@@ -38,10 +38,18 @@ final class Urls {
 			return $mapped;
 		}
 
-		// Full object may be missing (old duplicate conversion): serve the uploaded thumbnail.
-		$thumb = $storage->get_remote_url( $attachment_id, 'thumbnail' );
+		// Requested size object is missing: use the best uploaded S3 size instead of a
+		// local 404. Prefer large sizes (a 150x150 thumbnail would blur 800px images).
+		$snap = $storage->status( $attachment_id );
+		$urls = is_array( $snap['remote_urls_by_size'] ?? null ) ? $snap['remote_urls_by_size'] : array();
 
-		return is_string( $thumb ) && '' !== $thumb ? $thumb : $url;
+		foreach ( array( 'full', 'large', 'medium_large', 'medium', 'thumbnail' ) as $s ) {
+			if ( ! empty( $urls[ $s ] ) ) {
+				return (string) $urls[ $s ];
+			}
+		}
+
+		return $url;
 	}
 
 	/**
