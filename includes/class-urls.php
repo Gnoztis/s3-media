@@ -49,6 +49,18 @@ final class Urls {
 			}
 		}
 
+		// Non-image attachments (txt/yaml/pdf) are migrated via the generic Files mapping.
+		$rel = (string) get_post_meta( $attachment_id, '_wp_attached_file', true );
+
+		if ( '' !== $rel ) {
+			$up  = wp_get_upload_dir();
+			$furl = Files::url( trailingslashit( (string) ( $up['basedir'] ?? '' ) ) . $rel );
+
+			if ( '' !== $furl ) {
+				return $furl;
+			}
+		}
+
 		return $url;
 	}
 

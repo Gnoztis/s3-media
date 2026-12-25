@@ -166,7 +166,9 @@ final class File_Scan {
 		$found = $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_wp_attached_file' AND meta_value = %s LIMIT 1", $rel ) );
 
 		if ( $found ) {
-			return true;
+			// Image attachments and their sizes are handled by the _s3m generation mapping.
+			// Other attachments (txt, yaml, pdf, archives...) go through the Files mapping.
+			return str_starts_with( (string) get_post_mime_type( (int) $found ), 'image/' );
 		}
 
 		$base = basename( $rel );
