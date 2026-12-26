@@ -150,10 +150,36 @@ final class File_Scan {
 			update_option( self::JOBS_OPTION, $jobs, false );
 			update_option( 's3m_filescan_done', (int) get_option( 's3m_filescan_done', 0 ) + 1, false );
 			do_action( 's3m_filescan_offloaded', $rel, $r );
+			self::prune_empty_dirs( dirname( $path ) );
 			return array( 'ok' => true, 'retry' => false, 'error' => '' );
 		}
 
 		return array( 'ok' => false, 'retry' => true, 'error' => (string) ( $r['error'] ?? 'file upload failed' ) );
+	}
+
+	/** Remove empty uploads subfolders after a file was moved (never the uploads root). */
+	private static function prune_empty_dirs( string $dir ): void {
+		$up   = wp_get_upload_dir();
+		$root = rtrim( str_replace( '\\', '/', (string) ( $up['basedir'] ?? '' ) ), '/' );
+		$dir  = rtrim( str_replace( '\\', '/', $dir ), '/' );
+
+		while ( '' !== $dir && $dir !== $root && str_starts_with( $dir, $root . '/' ) ) {
+			if ( ! is_dir( $dir ) || is_link( $dir ) ) {
+				return;
+			}
+
+			$items = @scandir( $dir );
+
+			if ( ! is_array( $items ) || count( array_diff( $items, array( '.', '..' ) ) ) > 0 ) {
+				return;
+			}
+
+			if ( ! @rmdir( $dir ) ) {
+				return;
+			}
+
+			$dir = dirname( $dir );
+		}
 	}
 
 	/**
