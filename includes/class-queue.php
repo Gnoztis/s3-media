@@ -242,7 +242,7 @@ final class Queue {
 		}
 
 		$started = microtime( true );
-		$budget  = max( 1, min( 60, (float) apply_filters( 's3m_worker_budget', 20 ) ) );
+		$budget  = max( 1, min( 60, (float) apply_filters( 's3m_worker_budget', 25 ) ) );
 
 		update_option( 's3m_worker_last', time(), false );
 
