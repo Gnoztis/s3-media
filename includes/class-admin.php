@@ -203,6 +203,24 @@ final class Admin {
 		return $out;
 	}
 
+	/** Failed queue jobs with their error and (for file jobs) the uploads path. */
+	public static function failed_jobs(): array {
+		global $wpdb;
+		$t = Queue::table();
+		$rows = $wpdb->get_results( "SELECT id, attachment_id, operation, generation, attempts, last_error, updated_at FROM {$t} WHERE status='failed' ORDER BY id DESC LIMIT 30", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table name from prefix.
+		$map = get_option( 's3m_file_jobs', array() );
+		$map = is_array( $map ) ? $map : array();
+
+		foreach ( (array) $rows as $i => $row ) {
+			if ( 'file' === ( $row['operation'] ?? '' ) ) {
+				$rows[ $i ]['file'] = (string) ( $map[ $row['generation'] ] ?? '' );
+			}
+			unset( $rows[ $i ]['generation'] );
+		}
+
+		return is_array( $rows ) ? $rows : array();
+	}
+
 	/** Extended machine-readable diagnostics, built when the tab is opened. */
 	public static function build_diag(): array {
 		global $wpdb;
@@ -230,7 +248,7 @@ final class Admin {
 			'integrations' => self::integration_rows(),
 			'cron'         => array( 'now' => time(), 'backfill_next' => wp_next_scheduled( 's3m_backfill_tick' ), 'worker_next' => wp_next_scheduled( 's3m_worker' ), 'backfill_last' => get_option( 's3m_backfill_last', null ), 'worker_last' => get_option( 's3m_worker_last', null ), 'events' => $events, 'doing_cron' => '1' === get_transient( 'doing_cron' ) ),
 			'backfill'     => array( 'stats' => Backfill::stats(), 'per_tick' => (int) apply_filters( 's3m_backfill_per_tick', 20 ), 'last' => get_option( 's3m_backfill_last', null ), 'candidate_sample' => Backfill::sample() ),
-			'queue'        => array( 'counts' => Queue::counts(), 'recent' => is_array( $rows ) ? $rows : array() ),
+			'queue'        => array( 'counts' => Queue::counts(), 'recent' => is_array( $rows ) ? $rows : array(), 'failed' => self::failed_jobs() ),
 			'local_sample' => self::local_sample(),
 			'avatars_probe' => self::probe_avatars(),
 			'attachments_probe' => self::probe_attachments(),
