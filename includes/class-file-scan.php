@@ -40,6 +40,36 @@ final class File_Scan {
 			return;
 		}
 
+		// Repair entries whose path lost dots (old map bug): find the real file by dotless name
+		// and retry its failed job.
+		global $wpdb;
+
+		$jobs_fix = get_option( self::JOBS_OPTION, array() );
+
+		if ( is_array( $jobs_fix ) ) {
+			foreach ( $jobs_fix as $h => $r ) {
+				if ( is_string( $r ) && '' !== $r && ! is_file( $basedir . $r ) && false === strpos( basename( $r ), '.' ) ) {
+					$dir = dirname( $basedir . $r );
+					$want = str_replace( '.', '', basename( $r ) );
+					$real = '';
+
+					foreach ( (array) @scandir( $dir ) as $fn ) {
+						if ( str_replace( '.', '', (string) $fn ) === $want ) {
+							$real = dirname( $r ) . '/' . $fn;
+							break;
+						}
+					}
+
+					if ( '' !== $real ) {
+						$jobs_fix[ $h ] = $real;
+						$wpdb->update( Queue::table(), array( 'status' => 'queued', 'attempts' => 0, 'next_at' => time(), 'last_error' => '' ), array( 'generation' => $h, 'operation' => 'file', 'status' => 'failed' ) );
+					}
+				}
+			}
+
+			update_option( self::JOBS_OPTION, $jobs_fix, false );
+		}
+
 		$files = array();
 
 		try {
