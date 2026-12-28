@@ -41,7 +41,7 @@ final class Files {
 
 		// The local file may already be deleted (uploaded to S3): resolve the
 		// relative path lexically, otherwise Files::url() can never find the map.
-		$lex = ltrim( str_replace( '\\', '/', $path ), '/' );
+		$lex = str_replace( '\\', '/', $path );
 		$b   = trailingslashit( rtrim( str_replace( '\\', '/', $base ), '/' ) );
 
 		if ( str_starts_with( $lex, $b ) ) {
