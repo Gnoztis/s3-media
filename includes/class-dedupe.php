@@ -25,6 +25,14 @@ final class Dedupe {
 			return;
 		}
 
+		$last = (int) get_option( 's3m_dedupe_last', 0 );
+
+		if ( $last > 0 && time() - $last < 6 * HOUR_IN_SECONDS ) {
+			return;
+		}
+
+		update_option( 's3m_dedupe_last', time(), false );
+
 		$storage = Plugin::instance()->storage();
 
 		if ( null === $storage ) {

@@ -26,6 +26,11 @@ final class File_Scan {
 			return;
 		}
 
+		// One scan round per 12 hours: the cursor is empty between rounds.
+		if ( '' === (string) get_option( 's3m_filescan_cursor', '' ) && time() < (int) get_option( 's3m_filescan_next_round', 0 ) ) {
+			return;
+		}
+
 		// Watermark: do not grow the queue faster than the worker drains it.
 		$qc = Queue::counts();
 
@@ -144,6 +149,7 @@ final class File_Scan {
 
 		if ( count( $files ) > 0 && $cursor === $files[ count( $files ) - 1 ] ) {
 			delete_option( 's3m_filescan_cursor' );
+			update_option( 's3m_filescan_next_round', time() + 12 * HOUR_IN_SECONDS, false );
 		}
 	}
 

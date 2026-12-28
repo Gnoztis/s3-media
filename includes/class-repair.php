@@ -27,11 +27,15 @@ final class Repair {
 			return;
 		}
 
+		if ( time() < (int) get_option( 's3m_repair_backoff', 0 ) ) {
+			return;
+		}
+
 		global $wpdb;
 
 		$limit  = (int) apply_filters( 's3m_repair_per_tick', 20 );
 		$cursor = (int) get_option( 's3m_repair_cursor', 0 );
-		$ids    = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE post_id > %d AND meta_key = %s ORDER BY post_id ASC LIMIT 1000", $cursor, Config::META_KEY ) );
+		$ids    = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE post_id > %d AND meta_key = %s ORDER BY post_id ASC LIMIT 500", $cursor, Config::META_KEY ) );
 		$up     = wp_get_upload_dir();
 		$basedir = trailingslashit( (string) ( $up['basedir'] ?? '' ) );
 		$fixed  = 0;
@@ -125,8 +129,13 @@ final class Repair {
 			}
 		}
 
-		if ( count( (array) $ids ) < 1000 ) {
+		if ( count( (array) $ids ) < 500 ) {
 			delete_option( 's3m_repair_cursor' );
+
+			// Nothing to fix in a whole pass: stay quiet for a day instead of re-scanning all meta every minute.
+			if ( 0 === $fixed ) {
+				update_option( 's3m_repair_backoff', time() + DAY_IN_SECONDS, false );
+			}
 		} else {
 			update_option( 's3m_repair_cursor', $last, false );
 		}
