@@ -91,6 +91,8 @@ final class Redirects {
 	}
 
 	private static function target_for( string $rel ): string {
+		$up = wp_get_upload_dir();
+
 		// Modern Minify WebP sidecar: old URL ends with .webp, the attachment/S3 object is the original file without it.
 		if ( preg_match( '~/[^/]+\.(jpe?g|png|gif)\.webp$~i', $rel ) ) {
 			$base = substr( $rel, 0, -5 );
@@ -98,6 +100,12 @@ final class Redirects {
 
 			if ( '' !== $orig ) {
 				return $orig;
+			}
+
+			// The original may still be local (not migrated yet): redirect the old
+			// sidecar URL to it, the image stays visible instead of a 404.
+			if ( is_file( trailingslashit( (string) $up['basedir'] ) . $base ) ) {
+				return trailingslashit( (string) $up['baseurl'] ) . $base;
 			}
 		}
 
