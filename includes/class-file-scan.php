@@ -222,21 +222,58 @@ final class File_Scan {
 	 * Original attachment or one of its generated sizes -> handled by the
 	 * attachment generation mapping, not by the generic Files mapping.
 	 */
-	private static function is_attachment_file( string $rel ): bool {
-		global $wpdb;
+	private static $attached_files = null;
+	private static $size_names = null;
 
-		$found = $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_wp_attached_file' AND meta_value = %s LIMIT 1", $rel ) );
-
-		if ( $found ) {
-			// Image attachments and their sizes are handled by the _s3m generation mapping.
-			// Other attachments (txt, yaml, pdf, archives...) go through the Files mapping.
-			return str_starts_with( (string) get_post_mime_type( (int) $found ), 'image/' );
+	/** Load attached-file paths and attachment size basenames once per request/tick. */
+	private static function load_attachment_names(): void {
+		if ( null !== self::$attached_files ) {
+			return;
 		}
 
-		$base = basename( $rel );
-		$like = '%' . $wpdb->esc_like( $base ) . '%';
-		$found = $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_wp_attachment_metadata' AND meta_value LIKE %s LIMIT 1", $like ) );
+		global $wpdb;
+		self::$attached_files = array();
+		self::$size_names = array();
 
-		return (bool) $found;
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE meta_key IN (%s, %s)", '_wp_attached_file', '_wp_attachment_metadata' ) );
+
+		foreach ( (array) $rows as $row ) {
+			if ( '_wp_attached_file' === $row->meta_key ) {
+				self::$attached_files[ (string) $row->meta_value ] = (int) $row->post_id;
+				continue;
+			}
+
+			$m = maybe_unserialize( $row->meta_value );
+
+			if ( ! is_array( $m ) ) {
+				continue;
+			}
+
+			foreach ( (array) ( $m['sizes'] ?? array() ) as $size ) {
+				if ( is_array( $size ) && ! empty( $size['file'] ) ) {
+					self::$size_names[ basename( (string) $size['file'] ) ] = true;
+				}
+			}
+
+			if ( ! empty( $m['original_image'] ) ) {
+				self::$size_names[ basename( (string) $m['original_image'] ) ] = true;
+			}
+		}
+	}
+
+	/**
+	 * Original attachment or one of its generated sizes -> handled by the
+	 * attachment generation mapping, not by the generic Files mapping.
+	 */
+	private static function is_attachment_file( string $rel ): bool {
+		self::load_attachment_names();
+
+		if ( isset( self::$attached_files[ $rel ] ) ) {
+			// Image attachments and their sizes are handled by the _s3m generation mapping.
+			// Other attachments (txt, yaml, pdf, archives...) go through the Files mapping.
+			return str_starts_with( (string) get_post_mime_type( self::$attached_files[ $rel ] ), 'image/' );
+		}
+
+		return isset( self::$size_names[ basename( $rel ) ] );
 	}
 }
