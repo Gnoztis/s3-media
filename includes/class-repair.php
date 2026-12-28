@@ -65,6 +65,7 @@ final class Repair {
 			// "missing" attachment whose local file is back: let Backfill register it again.
 			if ( 'missing' === ( $meta['status'] ?? '' ) ) {
 				delete_post_meta( $id, Config::META_KEY );
+				delete_option( 's3m_backfill_backoff' );
 				$fixed++;
 
 				if ( $fixed >= $limit ) {

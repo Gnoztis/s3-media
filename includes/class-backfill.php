@@ -65,9 +65,19 @@ final class Backfill {
 			return;
 		}
 
+		if ( time() < (int) get_option( 's3m_backfill_backoff', 0 ) ) {
+			return;
+		}
+
 		$limit = max( 1, min( 100, (int) apply_filters( 's3m_backfill_per_tick', 20 ) ) );
 
 		$r = self::apply( $limit );
+
+		if ( 0 === (int) $r['queued'] && 0 === (int) $r['left'] ) {
+			update_option( 's3m_backfill_backoff', time() + DAY_IN_SECONDS, false );
+		} else {
+			delete_option( 's3m_backfill_backoff' );
+		}
 
 		update_option( 's3m_backfill_last', array( 'time' => time(), 'limit' => $limit, 'queued' => (int) $r['queued'], 'left' => (int) $r['left'] ), false );
 	}
