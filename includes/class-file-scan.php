@@ -26,8 +26,68 @@ final class File_Scan {
 			return;
 		}
 
-		// One scan round per 12 hours: the cursor is empty between rounds.
-		if ( '' === (string) get_option( 's3m_filescan_cursor', '' ) && time() < (int) get_option( 's3m_filescan_next_round', 0 ) ) {
+		$cursor = (string) get_option( 's3m_filescan_cursor', '' );
+		$dirs   = get_option( 's3m_filescan_dirs', array() );
+		$dirs   = is_array( $dirs ) ? $dirs : array();
+		$up     = wp_get_upload_dir();
+		$basedir = trailingslashit( (string) ( $up['basedir'] ?? '' ) );
+
+		if ( array() === $dirs ) {
+			if ( '' === $cursor && time() < (int) get_option( 's3m_filescan_next_round', 0 ) ) {
+				return;
+			}
+
+			$dirs = self::list_dirs( $basedir );
+
+			if ( array() === $dirs ) {
+				return;
+			}
+
+			update_option( 's3m_filescan_dirs', $dirs, false );
+			update_option( 's3m_filescan_dir_idx', 0, false );
+
+			// Reset the old file-based cursor from the previous scanner implementation.
+			$cursor = '';
+			update_option( 's3m_filescan_cursor', '', false );
+		}
+
+		// Expensive one-off repairs of the old dotless-path bug: at most once per 12h.
+		if ( time() >= (int) get_option( 's3m_filescan_repair_at', 0 ) ) {
+			global $wpdb;
+			$jobs_fix = get_option( self::JOBS_OPTION, array() );
+
+			if ( is_array( $jobs_fix ) ) {
+				foreach ( $jobs_fix as $h => $r ) {
+					if ( is_string( $r ) && '' !== $r && ! is_file( $basedir . $r ) && false === strpos( basename( $r ), '.' ) ) {
+						$dir   = dirname( $basedir . $r );
+						$want  = str_replace( '.', '', basename( $r ) );
+						$real  = '';
+
+						foreach ( (array) @scandir( $dir ) as $fn ) {
+							if ( str_replace( '.', '', (string) $fn ) === $want ) {
+								$real = dirname( $r ) . '/' . $fn;
+								break;
+							}
+						}
+
+						if ( '' !== $real ) {
+							$jobs_fix[ $h ] = $real;
+							$wpdb->update( Queue::table(), array( 'status' => 'queued', 'attempts' => 0, 'next_at' => time(), 'last_error' => '' ), array( 'generation' => $h, 'operation' => 'file', 'status' => 'failed' ) );
+						}
+					}
+				}
+
+				update_option( self::JOBS_OPTION, $jobs_fix, false );
+			}
+
+			self::repair_dotless_file_map();
+			update_option( 's3m_filescan_repair_at', time() + 12 * HOUR_IN_SECONDS, false );
+		}
+
+		$idx = (int) get_option( 's3m_filescan_dir_idx', 0 );
+
+		if ( $idx >= count( $dirs ) ) {
+			self::finish_round();
 			return;
 		}
 
@@ -38,102 +98,49 @@ final class File_Scan {
 			return;
 		}
 
-		$up      = wp_get_upload_dir();
-		$basedir = trailingslashit( (string) ( $up['basedir'] ?? '' ) );
+		$dir   = (string) $dirs[ $idx ];
+		$abs   = $basedir . $dir;
+		$names = @scandir( $abs );
 
-		if ( '' === $basedir || ! is_dir( $basedir ) ) {
-			return;
+		if ( ! is_array( $names ) ) {
+			$names = array();
 		}
 
-		// Repair entries whose path lost dots (old map bug): find the real file by dotless name
-		// and retry its failed job.
-		global $wpdb;
+		$names = array_values( array_filter( $names, static function ( $n ) use ( $abs ) {
+			return '.' !== $n && '..' !== $n && is_file( $abs . '/' . $n );
+		} ) );
+		sort( $names, SORT_STRING );
 
-		$jobs_fix = get_option( self::JOBS_OPTION, array() );
+		$after   = '' !== $cursor ? basename( $cursor ) : '';
+		$limit   = max( 1, (int) apply_filters( 's3m_filescan_per_tick', 200 ) );
+		$jobs    = get_option( self::JOBS_OPTION, array() );
+		$jobs    = is_array( $jobs ) ? $jobs : array();
+		$queued  = 0;
+		$stopped = false;
+		$started = microtime( true );
 
-		if ( is_array( $jobs_fix ) ) {
-			foreach ( $jobs_fix as $h => $r ) {
-				if ( is_string( $r ) && '' !== $r && ! is_file( $basedir . $r ) && false === strpos( basename( $r ), '.' ) ) {
-					$dir = dirname( $basedir . $r );
-					$want = str_replace( '.', '', basename( $r ) );
-					$real = '';
-
-					foreach ( (array) @scandir( $dir ) as $fn ) {
-						if ( str_replace( '.', '', (string) $fn ) === $want ) {
-							$real = dirname( $r ) . '/' . $fn;
-							break;
-						}
-					}
-
-					if ( '' !== $real ) {
-						$jobs_fix[ $h ] = $real;
-						$wpdb->update( Queue::table(), array( 'status' => 'queued', 'attempts' => 0, 'next_at' => time(), 'last_error' => '' ), array( 'generation' => $h, 'operation' => 'file', 'status' => 'failed' ) );
-					}
-				}
-			}
-
-			update_option( self::JOBS_OPTION, $jobs_fix, false );
-		}
-
-		self::repair_dotless_file_map();
-
-		$files = array();
-
-		try {
-			$iterator = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $basedir, \FilesystemIterator::SKIP_DOTS ) );
-
-			foreach ( $iterator as $info ) {
-				if ( ! $info->isFile() ) {
-					continue;
-				}
-
-				$rel = ltrim( str_replace( '\\', '/', substr( (string) $info->getPathname(), strlen( $basedir ) ) ), '/' );
-
-				if ( '' === $rel || '.' === $rel[0] ) {
-					continue;
-				}
-
-				$files[] = $rel;
-			}
-		} catch ( \Throwable $e ) {
-			return;
-		}
-
-		sort( $files, SORT_STRING );
-
-		$cursor   = (string) get_option( 's3m_filescan_cursor', '' );
-		$limit    = (int) apply_filters( 's3m_filescan_per_tick', 200 );
-		$queued   = 0;
-		$checked  = 0;
-		$jobs     = get_option( self::JOBS_OPTION, array() );
-		$jobs     = is_array( $jobs ) ? $jobs : array();
-
-		foreach ( $files as $rel ) {
-			if ( '' !== $cursor && strcmp( $rel, $cursor ) <= 0 ) {
+		foreach ( $names as $name ) {
+			if ( '' !== $after && strcmp( (string) $name, $after ) <= 0 ) {
 				continue;
 			}
 
+			$rel   = $dir . '/' . $name;
 			$cursor = $rel;
-			$checked++;
-			$path = $basedir . $rel;
 
 			if ( self::is_attachment_file( $rel ) ) {
-				if ( $checked >= 4000 ) {
-					break;
-				}
+				if ( microtime( true ) - $started > 5 ) { $stopped = true; break; }
 				continue;
 			}
 
-			if ( '' !== Files::url( $path ) ) {
-				if ( $checked >= 4000 ) {
-					break;
-				}
+			if ( '' !== Files::url( $basedir . $rel ) ) {
+				if ( microtime( true ) - $started > 5 ) { $stopped = true; break; }
 				continue;
 			}
 
 			$hash = md5( $rel );
 
 			if ( isset( $jobs[ $hash ] ) ) {
+				if ( microtime( true ) - $started > 5 ) { $stopped = true; break; }
 				continue;
 			}
 
@@ -141,7 +148,8 @@ final class File_Scan {
 			Queue::enqueue( 0, $hash, 'file' );
 			$queued++;
 
-			if ( $queued >= $limit || $checked >= 4000 ) {
+			if ( $queued >= $limit || microtime( true ) - $started > 5 ) {
+				$stopped = true;
 				break;
 			}
 		}
@@ -149,10 +157,56 @@ final class File_Scan {
 		update_option( self::JOBS_OPTION, $jobs, false );
 		update_option( 's3m_filescan_cursor', $cursor, false );
 
-		if ( count( $files ) > 0 && $cursor === $files[ count( $files ) - 1 ] ) {
-			delete_option( 's3m_filescan_cursor' );
-			update_option( 's3m_filescan_next_round', time() + 12 * HOUR_IN_SECONDS, false );
+		if ( ! $stopped ) {
+			// The directory is fully scanned: clean it up if empty and go to the next one.
+			self::prune_empty_dirs( $abs );
+			$idx++;
+
+			if ( $idx >= count( $dirs ) ) {
+				self::finish_round();
+			} else {
+				update_option( 's3m_filescan_dir_idx', $idx, false );
+				update_option( 's3m_filescan_cursor', '', false );
+			}
 		}
+	}
+
+	private static function finish_round(): void {
+		delete_option( 's3m_filescan_cursor' );
+		delete_option( 's3m_filescan_dirs' );
+		delete_option( 's3m_filescan_dir_idx' );
+		delete_transient( 's3m_attached_names_v1' );
+		update_option( 's3m_filescan_next_round', time() + 12 * HOUR_IN_SECONDS, false );
+	}
+
+	/** @return string[] Relative uploads subdirectories, sorted. */
+	private static function list_dirs( string $basedir ): array {
+		$out = array();
+
+		try {
+			$iterator = new \RecursiveIteratorIterator(
+				new \RecursiveDirectoryIterator( $basedir, \FilesystemIterator::SKIP_DOTS ),
+				\RecursiveIteratorIterator::SELF_FIRST
+			);
+
+			foreach ( $iterator as $info ) {
+				if ( ! $info->isDir() ) {
+					continue;
+				}
+
+				$rel = ltrim( str_replace( '\\', '/', substr( $info->getPathname(), strlen( $basedir ) ) ), '/' );
+
+				if ( '' !== $rel && '.' !== $rel[0] ) {
+					$out[] = $rel;
+				}
+			}
+		} catch ( \Throwable $e ) {
+			return array();
+		}
+
+		sort( $out, SORT_STRING );
+
+		return $out;
 	}
 
 	/**
@@ -188,7 +242,6 @@ final class File_Scan {
 			update_option( self::JOBS_OPTION, $jobs, false );
 			update_option( 's3m_filescan_done', (int) get_option( 's3m_filescan_done', 0 ) + 1, false );
 			do_action( 's3m_filescan_offloaded', $rel, $r );
-			self::prune_empty_dirs( dirname( $path ) );
 			return array( 'ok' => true, 'retry' => false, 'error' => '' );
 		}
 
@@ -269,6 +322,14 @@ final class File_Scan {
 			return;
 		}
 
+		$cached = get_transient( 's3m_attached_names_v1' );
+
+		if ( is_array( $cached ) && isset( $cached['files'], $cached['sizes'] ) ) {
+			self::$attached_files = $cached['files'];
+			self::$size_names = $cached['sizes'];
+			return;
+		}
+
 		global $wpdb;
 		self::$attached_files = array();
 		self::$size_names = array();
@@ -297,6 +358,8 @@ final class File_Scan {
 				self::$size_names[ basename( (string) $m['original_image'] ) ] = true;
 			}
 		}
+
+		set_transient( 's3m_attached_names_v1', array( 'files' => self::$attached_files, 'sizes' => self::$size_names ), 12 * HOUR_IN_SECONDS );
 	}
 
 	/**
