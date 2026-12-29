@@ -75,6 +75,8 @@ final class File_Scan {
 			update_option( self::JOBS_OPTION, $jobs_fix, false );
 		}
 
+		self::repair_dotless_file_map();
+
 		$files = array();
 
 		try {
@@ -224,6 +226,42 @@ final class File_Scan {
 	 */
 	private static $attached_files = null;
 	private static $size_names = null;
+
+	/** Uploaded Files-map entries whose path lost dots: alias them to the real _wp_attached_file path. */
+	private static function repair_dotless_file_map(): void {
+		$map = get_option( Files::OPTION, array() );
+
+		if ( ! is_array( $map ) || array() === $map ) {
+			return;
+		}
+
+		global $wpdb;
+		$changed = false;
+
+		foreach ( $map as $rel => $entry ) {
+			$rel = (string) $rel;
+
+			if ( '' === $rel || false !== strpos( basename( $rel ), '.' ) ) {
+				continue;
+			}
+
+			if ( 'uploaded' !== ( $entry['status'] ?? '' ) ) {
+				continue;
+			}
+
+			$cand = $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE meta_key='_wp_attached_file' AND REPLACE(meta_value,'.','')=%s LIMIT 1", str_replace( '.', '', $rel ) ) );
+
+			if ( is_string( $cand ) && '' !== $cand && $cand !== $rel && ! isset( $map[ $cand ] ) ) {
+				$map[ $cand ] = $entry;
+				unset( $map[ $rel ] );
+				$changed = true;
+			}
+		}
+
+		if ( $changed ) {
+			update_option( Files::OPTION, $map, false );
+		}
+	}
 
 	/** Load attached-file paths and attachment size basenames once per request/tick. */
 	private static function load_attachment_names(): void {
